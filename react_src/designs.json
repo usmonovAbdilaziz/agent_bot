@@ -200,6 +200,54 @@
     }
   },
   {
+    "id": "editorial",
+    "type": "ceremony",
+    "label_uz": "Sahifa",
+    "emoji": "📰",
+    "effect": "none",
+    "behavior": {
+      "evasive_no": false,
+      "show_sticker": false,
+      "rsvp": false
+    }
+  },
+  {
+    "id": "ceremony-starlight",
+    "type": "ceremony",
+    "label_uz": "Yulduzli tun",
+    "emoji": "🌌",
+    "effect": "none",
+    "behavior": {
+      "evasive_no": false,
+      "show_sticker": false,
+      "rsvp": false
+    }
+  },
+  {
+    "id": "ceremony-desert",
+    "type": "ceremony",
+    "label_uz": "Sahro",
+    "emoji": "🏜️",
+    "effect": "none",
+    "behavior": {
+      "evasive_no": false,
+      "show_sticker": false,
+      "rsvp": false
+    }
+  },
+  {
+    "id": "ceremony-mosaic",
+    "type": "ceremony",
+    "label_uz": "Mozaika",
+    "emoji": "🧩",
+    "effect": "none",
+    "behavior": {
+      "evasive_no": false,
+      "show_sticker": false,
+      "rsvp": false
+    }
+  },
+  {
     "id": "wedding_classic",
     "type": "wedding",
     "label_uz": "Oltin hoshiyali",

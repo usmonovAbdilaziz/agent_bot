@@ -166,6 +166,23 @@ main:has(.invitation) { max-width: none; padding: 0; }
 .ceremony-ticket .ceremony-panel { border: 2px solid #e8dcb2; border-radius: 22px; }
 .ceremony-ticket .ceremony-date { border: 0; border-top: 1px solid #f0e0a8; border-radius: 0; padding-bottom: 19px; background-image: radial-gradient(circle, #f0e0a8 2px, transparent 2.5px); background-size: 12px 6px; background-repeat: repeat-x; background-position: bottom; }
 .ceremony-ticket .ceremony-date p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+.ceremony-editorial { --fallback: linear-gradient(135deg,#ece8df,#b9b2a5); --scrim: linear-gradient(180deg,#17151226 0%,#17151275 48%,#171512d9 100%); }
+.ceremony-editorial .ceremony-panel { max-width: 520px; padding: 28px 26px 24px; border: 0; border-radius: 2px; background: #f4f0e8; color: #20201d; box-shadow: 12px 12px 0 #1e1d1a; }
+.ceremony-editorial .ceremony-panel h1 { margin: 0 0 24px; color: #20201d; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(30px, 8vw, 46px); font-weight: 400; letter-spacing: -.035em; line-height: 1.05; text-align: left; }
+.ceremony-editorial .ceremony-cards { gap: 0; border-top: 1px solid #20201d66; }
+.ceremony-editorial .ceremony-card { padding: 16px 0; border: 0; border-bottom: 1px solid #20201d66; border-radius: 0; background: transparent; }
+.ceremony-editorial .ceremony-card h2, .ceremony-editorial .rsvp h2 { margin-bottom: 5px; color: #8c2e2e; font-size: 11px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; }
+.ceremony-editorial .ceremony-card p, .ceremony-editorial .ceremony-card ul { color: #20201d; }
+.ceremony-editorial .ceremony-date p { display: block; }
+.ceremony-editorial .ceremony-links, .ceremony-editorial .rsvp-options { gap: 8px; }
+.ceremony-editorial .ceremony-links button, .ceremony-editorial .rsvp button { border: 1px solid #20201d; border-radius: 0; color: #f4f0e8; background: #20201d; box-shadow: none; }
+.ceremony-editorial .ceremony-links button:hover, .ceremony-editorial .rsvp button:hover { filter: none; color: #20201d; background: transparent; }
+.ceremony-editorial .rsvp { border-top: 1px solid #20201d66; }
+.ceremony-editorial .rsvp p, .ceremony-editorial .rsvp-error { color: #20201d; }
+.ceremony-editorial .rsvp button[aria-pressed=true] { outline-color: #8c2e2e; color: #fff; background: #8c2e2e; }
+.ceremony-editorial .guest-stepper button { min-width: 48px; color: #20201d; background: transparent; }
+@media (max-width: 520px) { .ceremony-editorial .ceremony-panel { margin-right: 8px; margin-left: 8px; padding: 24px 20px 20px; box-shadow: 7px 7px 0 #1e1d1a; } }
+@media (prefers-reduced-motion: reduce) { .ceremony-editorial .ceremony-panel { scroll-behavior: auto; } }
 .envelope-intro { position:fixed; inset:0; z-index:10; width:100%; height:100%; border-radius:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:24px; color:#fff; background:#392a27; }
 .envelope-shape { width:min(72vw,300px); aspect-ratio:1.5; background:#f2e0c6; border:3px solid #b69a75; border-radius:8px; display:grid; place-items:center; position:relative; overflow:hidden; animation:envelope-open 1.35s ease both; }
 .envelope-shape::before { content:""; position:absolute; inset:0; background:linear-gradient(145deg,transparent 49%,#ccb294 50%,transparent 51%),linear-gradient(-145deg,transparent 49%,#ccb294 50%,transparent 51%); }
@@ -198,3 +215,75 @@ main:has(.invitation) { max-width: none; padding: 0; }
 .wedding-details > div { display:grid; grid-template-columns:5em minmax(0,1fr); gap:10px; padding:8px 0; }
 .wedding-details dt { font-weight:600; }
 .wedding-details dd { margin:0; overflow-wrap:anywhere; user-select:text; -webkit-user-select:text; }
+
+/* Ceremony: cinematic dark sky with layered starlight and readable glass panels. */
+.ceremony-starlight {
+  --fallback: radial-gradient(circle at 18% 12%, #304b76 0 1px, transparent 2px), radial-gradient(circle at 82% 20%, #8fa9d4 0 1px, transparent 2px), radial-gradient(circle at 45% 38%, #d8e5ff 0 1px, transparent 2px), linear-gradient(155deg, #111d3a 0%, #080d20 52%, #03050f 100%);
+  --scrim: linear-gradient(180deg, #050a1acc 0%, #080d20b8 45%, #02030be8 100%);
+  color: #f3f6ff;
+}
+.ceremony-starlight::before {
+  opacity: .9;
+  background-image: radial-gradient(circle at 8% 18%, #ffffffd9 0 1px, transparent 1.8px), radial-gradient(circle at 22% 64%, #a8c5ffcc 0 1px, transparent 1.8px), radial-gradient(circle at 36% 28%, #ffffffcc 0 1.2px, transparent 2px), radial-gradient(circle at 51% 78%, #b9caffcc 0 1px, transparent 1.8px), radial-gradient(circle at 67% 16%, #ffffffd9 0 1px, transparent 1.8px), radial-gradient(circle at 78% 53%, #a8c5ffcc 0 1.2px, transparent 2px), radial-gradient(circle at 91% 34%, #ffffffcc 0 1px, transparent 1.8px), radial-gradient(circle at 86% 88%, #cddaffcc 0 1px, transparent 1.8px);
+  background-size: 180px 180px, 230px 230px, 270px 270px, 210px 210px, 250px 250px, 190px 190px, 220px 220px, 260px 260px;
+  background-position: 0 0, 35px 20px, 80px 10px, 15px 70px, 110px 30px, 60px 90px, 140px 50px, 25px 120px;
+}
+.ceremony-starlight .ceremony-panel {
+  border: 1px solid #9bb7e866;
+  border-radius: 24px;
+  background: linear-gradient(145deg, #101a35f5, #050915f5);
+  box-shadow: 0 18px 60px #000b, inset 0 1px 0 #dce8ff24;
+}
+.ceremony-starlight .ceremony-panel h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 500; letter-spacing: .015em; text-shadow: 0 2px 18px #7da4ff80; }
+.ceremony-starlight .ceremony-card { border-color: #9bb7e84d; background: linear-gradient(120deg, #ffffff12, #8daeff08); }
+.ceremony-starlight .ceremony-card h2 { color: #cbdcff; letter-spacing: .03em; }
+.ceremony-starlight .ceremony-card p, .ceremony-starlight .ceremony-card ul { color: #f3f6ff; }
+.ceremony-starlight .ceremony-links button, .ceremony-starlight .rsvp button { color: #091126; background: #e7efff; box-shadow: 0 8px 24px #6d9cff30; }
+.ceremony-starlight .rsvp { border-top-color: #9bb7e866; }
+.ceremony-starlight .rsvp button[aria-pressed=true] { outline-color: #a8c7ff; background: #c9dcff; }
+@media (max-width: 360px) { .ceremony-starlight .ceremony-panel { border-radius: 18px; padding: 16px; } .ceremony-starlight .ceremony-card { padding: 12px; } }
+
+
+/* Ceremony: warm desert palette with organic, sun-baked surfaces. */
+.ceremony-desert {
+  --fallback: linear-gradient(145deg,#d99b62 0%,#9a573d 48%,#3a2624 100%);
+  --scrim: linear-gradient(180deg,#321c1480 0%,#321c1438 34%,#1a100de8 100%);
+}
+.ceremony-desert::before { background: radial-gradient(ellipse at 18% 18%,#f6d89b3d 0 14%,transparent 15%), radial-gradient(ellipse at 82% 72%,#2c171233 0 22%,transparent 23%); opacity: .9; }
+.ceremony-desert .ceremony-panel {
+  max-width: 520px; border: 1px solid #f0c98b99; border-radius: 26px 8px 26px 8px;
+  background: #241612f2; box-shadow: 0 18px 46px #130b0999, inset 0 0 0 1px #ffe0a833;
+}
+.ceremony-desert .ceremony-panel h1 { margin-bottom: 22px; color: #ffe4b0; font-family: Georgia, 'Times New Roman', serif; font-size: clamp(30px, 8vw, 46px); font-weight: 400; letter-spacing: .015em; }
+.ceremony-desert .ceremony-card { border-color: #f0c98b55; border-radius: 12px 4px 12px 4px; background: #f0c98b12; }
+.ceremony-desert .ceremony-card h2, .ceremony-desert .rsvp h2 { color: #f7c979; font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+.ceremony-desert .ceremony-card p, .ceremony-desert .ceremony-card ul, .ceremony-desert .rsvp p, .ceremony-desert .rsvp-error { color: #fff4df; }
+.ceremony-desert .ceremony-links button, .ceremony-desert .rsvp button { color: #2d1a12; background: #ffe3ad; box-shadow: 0 6px 14px #120a083d; }
+.ceremony-desert .ceremony-links button:hover, .ceremony-desert .rsvp button:hover { filter: brightness(.95); }
+.ceremony-desert .rsvp { border-top-color: #f0c98b66; }
+.ceremony-desert .rsvp button[aria-pressed=true] { outline-color: #f7c979; color: #2d1a12; background: #f7c979; }
+.ceremony-desert .guest-stepper button { color: #2d1a12; background: #ffe3ad; }
+@media (max-width: 520px) { .ceremony-desert .ceremony-panel { margin-right: 8px; margin-left: 8px; padding: 22px 18px 20px; } }
+@media (prefers-reduced-motion: reduce) { .ceremony-desert .ceremony-panel { scroll-behavior: auto; } }
+
+
+/* Ceremony: vibrant tiled mosaic with a dark, media-safe reading surface. */
+.ceremony-mosaic {
+  --fallback: linear-gradient(135deg, #f05a72 0 20%, #f6b84a 20% 40%, #4bc7b5 40% 60%, #4d82dc 60% 80%, #8b63c7 80% 100%);
+  --scrim: linear-gradient(180deg, #20133db8 0%, #17142d99 42%, #090b18ed 100%); color: #fff;
+}
+.ceremony-mosaic::before {
+  opacity: .82;
+  background: linear-gradient(30deg, #ffffff18 12%, transparent 12.5%, transparent 87%, #ffffff18 87.5%, #ffffff18), linear-gradient(150deg, #ffffff12 12%, transparent 12.5%, transparent 87%, #ffffff12 87.5%, #ffffff12), linear-gradient(30deg, #ffef9b22 12%, transparent 12.5%, transparent 87%, #ffef9b22 87.5%, #ffef9b22), linear-gradient(150deg, #75f0d322 12%, transparent 12.5%, transparent 87%, #75f0d322 87.5%, #75f0d322), linear-gradient(90deg, #f05a72 0 25%, #f6b84a 25% 50%, #4bc7b5 50% 75%, #4d82dc 75% 100%);
+  background-position: 0 0, 0 0, 18px 18px, 18px 18px, 0 0; background-size: 72px 72px, 72px 72px, 144px 144px, 144px 144px, 100% 100%; mix-blend-mode: screen;
+}
+.ceremony-mosaic .ceremony-panel { border: 2px solid #ffd36b99; border-radius: 18px; background: linear-gradient(145deg, #17152cf7, #090b18f5); box-shadow: 0 18px 60px #000c, inset 0 1px 0 #ffffff2b; }
+.ceremony-mosaic .ceremony-panel h1 { font-family: Georgia, 'Times New Roman', serif; font-weight: 600; letter-spacing: .02em; color: #ffe6a2; text-shadow: 0 2px 18px #f05a7280; }
+.ceremony-mosaic .ceremony-card { border-color: #ffd36b70; background: linear-gradient(135deg, #f05a7226, #4bc7b526 48%, #4d82dc22); }
+.ceremony-mosaic .ceremony-card h2 { color: #ffe6a2; letter-spacing: .025em; }
+.ceremony-mosaic .ceremony-card p, .ceremony-mosaic .ceremony-card ul { color: #fff; }
+.ceremony-mosaic .ceremony-links button, .ceremony-mosaic .rsvp button { color: #161329; background: linear-gradient(135deg, #ffe6a2, #7ff0d4); box-shadow: 0 8px 24px #4bc7b555; }
+.ceremony-mosaic .rsvp { border-top-color: #ffd36b80; }
+.ceremony-mosaic .rsvp button[aria-pressed=true] { outline-color: #ff9eaa; background: #ffd0a0; }
+@media (max-width: 360px) { .ceremony-mosaic .ceremony-panel { border-radius: 14px; padding: 16px; } .ceremony-mosaic .ceremony-card { padding: 12px; } }
+@media (prefers-reduced-motion: reduce) { .ceremony-mosaic .ceremony-panel, .ceremony-mosaic .ceremony-card { scroll-behavior: auto; } }
