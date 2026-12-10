@@ -66,5 +66,12 @@ async def page(request):
 
 
 async def healthz(request):
-    ready = bool(getattr(request.app[BOT_APP], 'ready', False))
-    return web.json_response({'ready': ready}, status=200 if ready else 503)
+    """Health check endpoint with detailed metrics."""
+    app = request.app[BOT_APP]
+    if not getattr(app, 'ready', False):
+        return web.json_response({'ready': False}, status=503)
+
+    if hasattr(app, 'health_checker'):
+        return web.json_response(await app.health_checker.health_check_response() | {'ready': True})
+
+    return web.json_response({'ready': True})

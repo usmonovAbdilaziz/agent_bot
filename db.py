@@ -53,6 +53,10 @@ CREATE TABLE IF NOT EXISTS logs(
 CREATE INDEX IF NOT EXISTS messages_rate ON messages(sender_tg_id,created_at);
 CREATE INDEX IF NOT EXISTS requests_rate ON admin_requests(tg_id,created_at);
 CREATE INDEX IF NOT EXISTS sessions_active ON sessions(status,last_activity);
+CREATE INDEX IF NOT EXISTS messages_status ON messages(status);
+CREATE INDEX IF NOT EXISTS sessions_party ON sessions(party_a,party_b);
+CREATE INDEX IF NOT EXISTS links_status ON links(status,created_at);
+CREATE INDEX IF NOT EXISTS session_notices_session ON session_notices(session_id);
 """
 
 
