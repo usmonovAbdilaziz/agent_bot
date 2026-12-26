@@ -1,5 +1,13 @@
 # Changelog
 
+## Bepul o‘sish rejimi
+
+- Uch tur: To‘y, Tug‘ilgan kun, Sunnat to‘yi. Har birining o‘z formasi, rangi va dizaynlari bor; to‘rtta yangi fon `scripts/render_card_art.cjs` bilan chizilgan.
+- `FREE_MODE` (standart yoqilgan): telefon, son tanlash va admin tasdig‘isiz yaratish; kunlik limit.
+- To‘y: avval dizayn, keyin Mini App formasi; “Anor” dizayni; tayyor taklifni tahrirlash.
+- To‘y mehmonlari javob beradi; xarita va taqvim tugmalari; mehmonlar ro‘yxati.
+- “O‘zingizga ham bepul taklifnoma yarating” tugmasi, `s_` reklama havolalari va manba hisoboti.
+
 ## M0–M6
 
 - M0: umumiy dizayn reyestri va eski takliflar mosligi.

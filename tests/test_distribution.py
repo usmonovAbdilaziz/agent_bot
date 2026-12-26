@@ -30,7 +30,7 @@ for name in ('gift-serif.ttf','tulips.webp','app.js','style.css','index.html'):
     assert (STATIC/name).is_file(),name
 for font in (root/'wedding_assets').glob('*.ttf'):
     ImageFont.truetype(str(font),24)
-assert len(list((root/'wedding_assets').glob('*.ttf')))==4
+assert len(list((root/'wedding_assets').glob('*.ttf')))==7
 html=(STATIC/'index.html').read_text()
 assert './assets/app.js?v=' in html and './assets/style.css?v=' in html
 print('isolated distribution imports and assets PASS')

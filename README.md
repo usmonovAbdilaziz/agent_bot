@@ -24,6 +24,23 @@ Receiver taklifni Telegram ichidagi sahifada ochadi. **Ha** → mushaklar →
 taklifga tegishli: shu odam keyin boshqa yangi havolani ham ochishi mumkin.
 Oddiy `/start` sender bo‘lish uchun tasdiq taklif qiladi. Suhbat ochilmaydi.
 
+## Bepul rejim (standart)
+
+`FREE_MODE=true` bo‘lsa, istalgan foydalanuvchi telefon yubormasdan va admin
+ruxsatisiz taklifnoma yaratadi. Uchta tur bor: **To‘y** (3 dizayn), **Tug‘ilgan kun** (2) va
+**Sunnat to‘yi** (2). Oqim bir xil: **dizayn → bitta forma → ko‘rish → havola**.
+Mehmonlar javob beradi, egasi **Mening takliflarim** bo‘limida ro‘yxatni ko‘radi va
+ma’lumotni havolani almashtirmasdan tahrirlaydi. Spamga qarshi limit: 24 soatda
+`FREE_DAILY_LIMIT` (10) ta tayyor taklif; adminga limit yo‘q.
+
+Reklama havolasi: `https://t.me/BOT?start=s_insta` (`s_` dan keyin 1–32 lotin harfi,
+raqam, `_` yoki `-`). **Admin → Hisobot** har manbadan nechta yangi odam kelgani va
+nechtasi taklifnoma yaratganini ko‘rsatadi. `mehmon` — taklifnomani ochib, o‘ziniki
+uchun tugmani bosganlar.
+
+`FREE_MODE=false` quyida yozilgan admin ruxsati va havola limitini qaytaradi.
+Saqlangan ruxsatlar bepul rejimda sarflanmaydi.
+
 ## Ishga tushirish
 
 macOS: `sh start.command`. Windows: `start.bat`. Yoki `python3 run.py`.
