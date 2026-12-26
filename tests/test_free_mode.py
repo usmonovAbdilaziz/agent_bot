@@ -7,7 +7,7 @@ import pytest
 import pytest_asyncio
 from config import Config
 from test_minimal import n, api
-from wedding import UZ_TZ, render_samples, has_glyph
+from wedding import EVENTS, UZ_TZ, card_designs, event_of, has_glyph, render_samples, render_wedding, validate_field
 
 
 @pytest_asyncio.fixture
@@ -191,3 +191,99 @@ async def test_wedding_guest_list_shows_ten_per_page(f, api):
     assert first['text'].count('Kelaman —') == 10 and f'q:guests:{item["id"]}:1' in first['reply_markup']
     await f.cb(2, f'q:guests:{item["id"]}:1')
     assert f.sent(2)[-1]['text'].count('Kelaman —') == 2
+
+
+KINDS = {'birthday': ('birthday_balloons', {'name': 'Madina', 'age': '7'}, 'Madina — tug‘ilgan kun'),
+         'sunnat': ('sunnat_doppi', {'name': 'Ali va Vali', 'host': 'Karimovlar oilasi'}, 'Ali va Vali — sunnat to‘yi')}
+
+
+def kind_form(own, **changes):
+    values = form()
+    del values['groom'], values['bride']
+    return own | values | changes
+
+
+@pytest.mark.parametrize('kind', KINDS)
+async def test_other_kinds_reach_guest_through_form(f, api, kind):
+    design, own, title = KINDS[kind]
+    await f.msg(2, '/start')
+    await f.cb(2, 'q:choose')
+    assert all(f'q:{key}' in f.sent(2)[-1]['reply_markup'] for key in ('wedding', 'birthday', 'sunnat'))
+    await f.cb(2, f'q:{kind}')
+    mid = (await f.db.flow(2))['invite_id']
+    markup = f.sent(2, 'sendPhoto')[-1]['reply_markup']
+    assert design in markup and 'wedding_anor' not in markup
+    await f.cb(2, f'q:wpick:{mid}:wedding_anor')  # a design of another kind
+    assert (await f.db.flow(2))['stage'] == 'wedding_design'
+    await f.cb(2, f'q:wpick:{mid}:{design}')
+    status, draft = await api('GET', f'/api/invites/{mid}', uid=2)
+    assert status == 200 and draft['details']['event'] == kind
+    path = f'/api/invites/{mid}/wedding'
+    assert (await api('POST', path, uid=2, json=form()))[0] == 400
+    assert (await api('POST', path, uid=2, json=kind_form(own, event='wedding')))[0] == 200
+    await f.cb(2, f'q:confirm:{mid}')
+    item = await f.db.invite(mid)
+    assert item['status'] == 'ready' and item['title'] == title and json.loads(item['details'])['event'] == kind
+    await f.msg(3, f'/start i_{item["token"]}')
+    detail = (await api('GET', f'/api/invites/{mid}', uid=3))[1]
+    assert detail['design'] == design and detail['details']['name'] == own['name']
+    assert (await api('GET', f'/api/invites/{mid}/wedding-image', uid=3))[0] == 200
+    assert (await api('POST', f'/api/invites/{mid}/rsvp', uid=3, json={'attending': 1, 'guests': 2}))[0] == 200
+    assert (await api('POST', path, uid=2, json=kind_form(own, time='19:30')))[0] == 200
+    assert json.loads((await f.db.invite(mid))['details']) == kind_form(own, time='19:30', event=kind)
+
+
+@pytest.mark.parametrize('kind', KINDS)
+async def test_other_kinds_in_chat_back_and_edit(f, kind):
+    design, own, _ = KINDS[kind]
+    first, second = own
+    await f.msg(2, '/start')
+    await f.cb(2, f'q:{kind}')
+    mid = (await f.db.flow(2))['invite_id']
+    await f.cb(2, f'q:wpick:{mid}:{design}')
+    await f.cb(2, f'q:wchat:{mid}')
+    assert (await f.db.flow(2))['stage'] == f'wedding_{first}'
+    await f.cb(2, 'q:back')
+    assert (await f.db.flow(2))['stage'] == 'wedding_form'
+    await f.cb(2, f'q:wchat:{mid}')
+    await f.msg(2, own[first])
+    await f.cb(2, 'q:back')
+    assert (await f.db.flow(2))['stage'] == f'wedding_{first}'
+    for value in kind_form(own).values(): await f.msg(2, value)
+    assert (await f.db.flow(2))['stage'] == 'preview'
+    await f.cb(2, f'q:style:{mid}:wedding_floral')
+    assert (await f.db.invite(mid))['design'] == design
+    await f.cb(2, f'q:wedit:{mid}:groom')
+    assert (await f.db.flow(2))['stage'] == 'preview'
+    await f.cb(2, f'q:wedit:{mid}:{second}')
+    await f.msg(2, '30')
+    assert json.loads((await f.db.invite(mid))['details'])[second] == '30'
+
+
+async def test_kinds_survive_paid_mode(f):
+    await f.msg(2, '/start')
+    f.cfg.free_mode = f.app.free = f.db.free_mode = False
+    await f.db.run('INSERT INTO q_senders(uid) VALUES(2)')
+    await f.db.run('INSERT INTO q_sender_credits(uid,remaining) VALUES(2,1)')
+    await f.cb(2, 'q:ceremony')
+    assert 'q:sunnat' in f.sent(2)[-1]['reply_markup']
+    await f.cb(2, 'q:birthday')
+    assert (await f.db.flow(2))['stage'] == 'wedding_name'
+    for value in kind_form(KINDS['birthday'][1]).values(): await f.msg(2, value)
+    mid = (await f.db.flow(2))['invite_id']
+    await f.cb(2, f'q:confirm:{mid}')
+    assert (await f.db.invite(mid))['status'] == 'ready'
+
+
+@pytest.mark.parametrize('age', ['0', '121', '-1', '7 yosh', '٧', ''])
+def test_age_is_checked(age):
+    with pytest.raises(ValueError): validate_field('age', age)
+
+
+def test_every_card_design_renders_with_extreme_text():
+    for kind, event in EVENTS.items():
+        data = {field: 'Ҳ' * 60 for field in event['fields']} | {'event': kind, 'age': '120', 'date': '17.11.2027', 'time': '18:00', 'address': 'W' * 160}
+        for item in card_designs(kind):
+            assert render_wedding(data, item['id']).startswith(b'\x89PNG')
+        assert render_samples(kind)[:2] == b'\xff\xd8'
+    assert event_of('{"event":["x"]}') == event_of('buzuq') == event_of('{"event":"boshqa"}') == 'wedding'

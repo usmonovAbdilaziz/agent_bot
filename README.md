@@ -27,7 +27,8 @@ Oddiy `/start` sender bo‘lish uchun tasdiq taklif qiladi. Suhbat ochilmaydi.
 ## Bepul rejim (standart)
 
 `FREE_MODE=true` bo‘lsa, istalgan foydalanuvchi telefon yubormasdan va admin
-ruxsatisiz taklifnoma yaratadi. To‘y oqimi: **dizayn → bitta forma → ko‘rish → havola**.
+ruxsatisiz taklifnoma yaratadi. Uchta tur bor: **To‘y** (3 dizayn), **Tug‘ilgan kun** (2) va
+**Sunnat to‘yi** (2). Oqim bir xil: **dizayn → bitta forma → ko‘rish → havola**.
 Mehmonlar javob beradi, egasi **Mening takliflarim** bo‘limida ro‘yxatni ko‘radi va
 ma’lumotni havolani almashtirmasdan tahrirlaydi. Spamga qarshi limit: 24 soatda
 `FREE_DAILY_LIMIT` (10) ta tayyor taklif; adminga limit yo‘q.

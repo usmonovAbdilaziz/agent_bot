@@ -284,6 +284,58 @@
     }
   },
   {
+    "id": "birthday_balloons",
+    "type": "wedding",
+    "event": "birthday",
+    "label_uz": "Sharlar",
+    "emoji": "🎈",
+    "effect": "none",
+    "behavior": {
+      "evasive_no": false,
+      "show_sticker": false,
+      "rsvp": false
+    }
+  },
+  {
+    "id": "birthday_night",
+    "type": "wedding",
+    "event": "birthday",
+    "label_uz": "Tungi bayram",
+    "emoji": "🎂",
+    "effect": "none",
+    "behavior": {
+      "evasive_no": false,
+      "show_sticker": false,
+      "rsvp": false
+    }
+  },
+  {
+    "id": "sunnat_doppi",
+    "type": "wedding",
+    "event": "sunnat",
+    "label_uz": "Do‘ppi",
+    "emoji": "🧢",
+    "effect": "none",
+    "behavior": {
+      "evasive_no": false,
+      "show_sticker": false,
+      "rsvp": false
+    }
+  },
+  {
+    "id": "sunnat_domes",
+    "type": "wedding",
+    "event": "sunnat",
+    "label_uz": "Gumbazlar",
+    "emoji": "🕌",
+    "effect": "none",
+    "behavior": {
+      "evasive_no": false,
+      "show_sticker": false,
+      "rsvp": false
+    }
+  },
+  {
     "id": "meeting",
     "type": "fun",
     "label_uz": "Uchrashuv",

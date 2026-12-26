@@ -20,7 +20,7 @@ from aiogram.types import (CopyTextButton, LinkPreviewOptions, BotCommand, Callb
     KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove, WebAppInfo, MenuButtonCommands, BufferedInputFile)
 from designs import DESIGNS, valid_design
 from config import Config
-from wedding import FIELDS, validate_field, validated_details, render_wedding, render_samples
+from wedding import EVENTS, card_design_ok, card_designs, card_title, event_of, validate_field, validated_details, render_wedding, render_samples
 from invitation_store import InvitationDB, parse_details, valid_ceremony_details, EVENT_KINDS, ceremony_expiry
 from love_gift import DESIGN as GIFT_DESIGN, code_hash, music_url
 from meeting import name as meeting_name, slots as meeting_slots, time_label, PLANS
@@ -275,7 +275,7 @@ class App:
         rows=await self.db.all('''SELECT s.source, count(*) AS came,
             sum(EXISTS(SELECT 1 FROM q_invites i WHERE i.sender=s.uid AND i.token IS NOT NULL)) AS created
             FROM q_sources s GROUP BY s.source ORDER BY came DESC, s.source LIMIT 8''')
-        lines=['','<b>O‘sish</b>',f'To‘y taklifnomasini ochgan mehmonlar: <b>{guests["n"]}</b>']
+        lines=['','<b>O‘sish</b>',f'Taklifnomani ochgan mehmonlar: <b>{guests["n"]}</b>']
         if rows:
             lines.append('Manba · Keldi / Taklifnoma yaratdi')
             lines.extend(f'{esc(row["source"])} · {row["came"]} / {row["created"]}' for row in rows)
@@ -511,30 +511,28 @@ class App:
         elif flow['stage']=='preview':
             await self.preview(uid,item)
         elif flow['stage']=='wedding_design':
-            choices=[(f"{d['emoji']} {d['label_uz']}",f"q:wpick:{mid}:{d['id']}") for d in DESIGNS.values() if d['type']=='wedding']
-            samples=await asyncio.to_thread(render_samples)
+            choices=[(f"{d['emoji']} {d['label_uz']}",f"q:wpick:{mid}:{d['id']}") for d in card_designs(event_of(item['details']))]
+            samples=await asyncio.to_thread(render_samples,event_of(item['details']))
             await self.call(uid,self.bot.send_photo,photo=BufferedInputFile(samples,filename='dizaynlar.jpg'),
                 caption='<b>1/4 · Dizaynni tanlang</b>\nKeyin istalgan payt almashtirasiz.',
                 reply_markup=kb(choices,[('Orqaga','q:back'),('Bekor qilish','q:cancel')]))
         elif flow['stage']=='wedding_form':
-            await self.send(uid,'<b>2/4 · Ma’lumotlar</b>\nIsmlar, sana, vaqt va manzilni bitta formada to‘ldiring.',
+            await self.send(uid,'<b>2/4 · Ma’lumotlar</b>\nIsm, sana, vaqt va manzilni bitta formada to‘ldiring.',
                 reply_markup=InlineKeyboardMarkup(inline_keyboard=[[self.web_button('Formani to‘ldirish',mid,form=True)],
                     [InlineKeyboardButton(text='Chatda yozaman',callback_data=f'q:wchat:{mid}')],
                     [InlineKeyboardButton(text='Orqaga',callback_data='q:back'),InlineKeyboardButton(text='Bekor qilish',callback_data='q:cancel')]]))
         elif flow['stage'].startswith(('wedding_', 'wededit_')):
-            labels={'groom':'Kuyov ismini kiriting.', 'bride':'Kelin ismini kiriting.',
-                    'date':'To‘y sanasini kiriting. Masalan: 12.11.2027',
-                    'time':'To‘y vaqtini kiriting. Masalan: 17:00',
-                    'address':'To‘liq manzil va to‘yxona nomini kiriting.'}
+            event=EVENTS[event_of(item['details'])]
+            labels=dict(zip(event['fields'],event['ask']))
             field=flow['stage'].split('_',1)[1]
             if field in labels:
-                await self.send(uid, f'<b>To‘y taklifnomasi ({FIELDS.index(field)+1}/5)</b>\n{labels[field]}',
+                await self.send(uid, f'<b>{event["label"]} taklifnomasi ({event["fields"].index(field)+1}/5)</b>\n{labels[field]}',
                     reply_markup=kb([('Orqaga','q:back'),('Bekor qilish','q:cancel')]))
 
     async def preview(self, uid, item):
         if item['type']=='wedding':
             details=validated_details(item['details'])
-            if not details: return await self.send(uid,'To‘y ma’lumotlarini to‘liq kiriting.')
+            if not details: return await self.send(uid,'Taklifnoma ma’lumotlarini to‘liq kiriting.')
             await self.call(uid,self.bot.send_photo,photo=BufferedInputFile(render_wedding(details,item['design']),filename='taklifnoma.png'))
             rows=[]
             if self.cfg.webapp_url: rows.append([self.web_button('Ko‘rinishini ochish',item['id'])])
@@ -547,7 +545,7 @@ class App:
             rows.extend([[InlineKeyboardButton(text='🎨 Dizaynni tanlash',callback_data=f'q:design:{item["id"]}')],
                          [InlineKeyboardButton(text='Tasdiqlash',callback_data=f'q:confirm:{item["id"]}'),
                           InlineKeyboardButton(text='Tahrirlash',callback_data=f'q:edit:{item["id"]}')]])
-            return await self.send(uid,'<b>To‘y taklifnomasini tekshiring.</b> Tasdiqlasangiz, umumiy havola yaratiladi.',reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
+            return await self.send(uid,f'<b>{EVENTS[event_of(details)]["label"]} taklifnomasini tekshiring.</b> Tasdiqlasangiz, umumiy havola yaratiladi.',reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
         if json.loads(item['details']).get('meeting_direct'):
             details = json.loads(item['details'])
             rows = []
@@ -634,7 +632,7 @@ class App:
             instruction = 'Havolani bitta oluvchiga yuboring.'
         new_action = 'q:choose' if self.free else 'q:home' if uid == await self.admin() else 'q:new'
         buttons = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text='Ulashish', url='https://t.me/share/url?' + urlencode({'url': link} | ({'text': f'{item["title"]} — to‘y taklifnomasi'} if self.free and item['type']=='wedding' else {}))),
+            [InlineKeyboardButton(text='Ulashish', url='https://t.me/share/url?' + urlencode({'url': link} | ({'text': item['title']+(' — to‘y taklifnomasi' if event_of(item['details'])=='wedding' else '. Sizni taklif qilamiz!')} if self.free and item['type']=='wedding' else {}))),
              InlineKeyboardButton(text='Nusxalash', copy_text=CopyTextButton(text=link))],
             [InlineKeyboardButton(text='Yangi taklif', callback_data=new_action)],
         ])
@@ -799,10 +797,12 @@ class App:
                 return await self.send(uid,esc(exc))
             details=json.loads(item['details'])
             details[field]=value
-            title=f"{details.get('groom','')} & {details.get('bride','')}".strip(' &')[:120]
+            fields=EVENTS[event_of(details)]['fields']
+            if field not in fields: return await self.prompt(uid)
+            title=card_title(details)
             await self.db.run('UPDATE q_invites SET details=?,title=? WHERE id=?',(json.dumps(details,ensure_ascii=False),title,item['id']))
-            next_index=FIELDS.index(field)+1
-            next_stage = 'preview' if flow['stage'].startswith('wededit_') else ('wedding_'+FIELDS[next_index] if next_index<len(FIELDS) else 'preview')
+            next_index=fields.index(field)+1
+            next_stage = 'preview' if flow['stage'].startswith('wededit_') else ('wedding_'+fields[next_index] if next_index<len(fields) else 'preview')
             await self.db.stage(uid,next_stage,item['id'])
             return await self.prompt(uid)
         stage=flow['stage']
@@ -849,8 +849,8 @@ class App:
 
     async def type_menu(self, uid):
         if await self.db.flow(uid): return await self.prompt(uid)
-        rows=[[('💍 To‘y taklifnomasi','q:wedding')],[('🎉 Do‘stona yoki sevgi taklifi','q:fun')]]
-        if getattr(self.cfg,'enable_ceremony',False): rows.append([('🎂 Boshqa marosimlar','q:check')])
+        rows=[[(f"{event['emoji']} {event['label']}",f'q:{kind}')] for kind,event in EVENTS.items()]+[[('🎉 Do‘stona yoki sevgi taklifi','q:fun')]]
+        if getattr(self.cfg,'enable_ceremony',False): rows.append([('📋 Boshqa marosimlar','q:check')])
         rows.append([('Orqaga','q:home')])
         return await self.send(uid,'<b>Nimaga taklif qilasiz?</b>',reply_markup=kb(*rows))
 
@@ -882,7 +882,7 @@ class App:
         if action=='continue':
             flow=await self.db.flow(uid)
             return await self.prompt(uid) if flow and await self.is_sender(uid) else await self.home(uid)
-        if action in ('choose','ceremony','banquet','wedding','fun','friendship','love'):
+        if action in ('choose','ceremony','banquet','wedding','birthday','sunnat','fun','friendship','love'):
             if not await self.is_sender(uid): return await self.home(uid)
             flow=await self.db.flow(uid)
             if flow and not (action in ('fun','friendship','love') and flow['stage']=='meeting_recipient'):
@@ -896,10 +896,10 @@ class App:
                 rows.append([('Orqaga','q:home')])
                 return await self.send(uid,'<b>Taklif turini tanlang:</b>',reply_markup=kb(*rows))
             if action=='ceremony':
-                return await self.send(uid,'<b>Marosim turini tanlang:</b>',reply_markup=kb([('💍 To‘y','q:wedding')],[('Orqaga','q:choose')]))
+                return await self.send(uid,'<b>Marosim turini tanlang:</b>',reply_markup=kb(*[[(f"{event['emoji']} {event['label']}",f'q:{kind}')] for kind,event in EVENTS.items()],[('Orqaga','q:choose')]))
             if action=='banquet':
                 return await self.send(uid,'Banket, jumladan tug‘ilgan kun taklifnomalari, keyingi bosqichda qo‘shiladi.',reply_markup=kb([('Orqaga','q:ceremony')]))
-            mid = flow['invite_id'] if flow else await self.db.begin(uid,'wedding' if action=='wedding' else 'fun')
+            mid = flow['invite_id'] if flow else await (self.db.begin(uid,'wedding',action) if action in EVENTS else self.db.begin(uid,'fun'))
             if action in ('friendship','love') and mid:
                 await self.db.run("UPDATE q_invites SET design='meeting', title='', description='Uchrashuvga taklif', details=? WHERE id=?",
                                   (json.dumps({'meeting_direct': True, 'meeting_kind': action}), mid))
@@ -933,6 +933,7 @@ class App:
                       'meeting_recipient':'preview','meeting_sender':'meeting_recipient','meeting_slots':'meeting_sender'}
             if flow and flow['invite_id']:
                 current=await self.db.invite(flow['invite_id'])
+                fields=EVENTS[event_of(current['details']) if current else 'wedding']['fields']
                 if current and json.loads(current['details']).get('meeting_direct'):
                     if flow['stage']=='meeting_recipient': return await self.fun_menu(uid)
                     if flow['stage']=='preview':
@@ -941,15 +942,15 @@ class App:
                 if current and current['type']=='wedding' and flow['stage'].startswith('wededit_'):
                     await self.db.stage(uid,'preview',flow['invite_id'])
                     return await self.prompt(uid)
-                if current and current['type']=='wedding' and self.free and flow['stage'] in ('wedding_design','wedding_form','wedding_groom'):
+                if current and current['type']=='wedding' and self.free and flow['stage'] in ('wedding_design','wedding_form','wedding_'+fields[0]):
                     if flow['stage']=='wedding_design':
                         await self.cancel_draft(uid,quiet=True)
                         return await self.type_menu(uid)
-                    earlier='wedding_form' if flow['stage']=='wedding_groom' and self.cfg.webapp_url else 'wedding_design'
+                    earlier='wedding_form' if flow['stage']=='wedding_'+fields[0] and self.cfg.webapp_url else 'wedding_design'
                     await self.db.stage(uid,earlier,flow['invite_id'])
                     return await self.prompt(uid)
                 if current and current['type']=='wedding':
-                    stages=['wedding_'+field for field in FIELDS]+['preview']
+                    stages=['wedding_'+field for field in fields]+['preview']
                     index=stages.index(flow['stage']) if flow['stage'] in stages else 0
                     if index: await self.db.stage(uid,stages[index-1],flow['invite_id']); return await self.prompt(uid)
                     return await self.home(uid)
@@ -1085,7 +1086,7 @@ class App:
             mid=int(parts[2])
             item=await self.db.invite(mid)
             flow=await self.db.flow(uid)
-            if not item or item['sender']!=uid or item['status']!='draft' or not flow or flow['invite_id']!=mid or flow['stage']!='preview' or not valid_design(parts[3], item['type']): return
+            if not item or item['sender']!=uid or item['status']!='draft' or not flow or flow['invite_id']!=mid or flow['stage']!='preview' or not (card_design_ok(parts[3],event_of(item['details'])) if item['type']=='wedding' else valid_design(parts[3], item['type'])): return
             if json.loads(item['details']).get('meeting_direct'): return await self.prompt(uid)
             await self.db.run('UPDATE q_invites SET design=? WHERE id=?',(parts[3],mid))
             if parts[3]==GIFT_DESIGN and not json.loads(item['details']).get('gift_configured'):
@@ -1097,15 +1098,15 @@ class App:
             return await self.preview(uid,await self.db.invite(mid))
         if action=='wpick' and len(parts)==4 and parts[2].isdigit():
             mid=int(parts[2]); item=await self.db.invite(mid); flow=await self.db.flow(uid)
-            if not item or item['sender']!=uid or item['status']!='draft' or not flow or flow['invite_id']!=mid or flow['stage']!='wedding_design' or not valid_design(parts[3],'wedding') or item['type']!='wedding': return
+            if not item or item['sender']!=uid or item['status']!='draft' or not flow or flow['invite_id']!=mid or flow['stage']!='wedding_design' or item['type']!='wedding' or not card_design_ok(parts[3],event_of(item['details'])): return
             await self.db.run('UPDATE q_invites SET design=? WHERE id=?',(parts[3],mid))
-            await self.db.stage(uid,'preview' if validated_details(item['details']) else 'wedding_form' if self.cfg.webapp_url else 'wedding_groom',mid)
+            await self.db.stage(uid,'preview' if validated_details(item['details']) else 'wedding_form' if self.cfg.webapp_url else 'wedding_'+EVENTS[event_of(item['details'])]['fields'][0],mid)
             return await self.prompt(uid)
-        if action=='wedit' and len(parts)==4 and parts[2].isdigit() and parts[3] in FIELDS:
+        if action=='wedit' and len(parts)==4 and parts[2].isdigit():
             mid=int(parts[2])
             item=await self.db.invite(mid)
             flow=await self.db.flow(uid)
-            if not item or item['sender']!=uid or item['status']!='draft' or item['type']!='wedding' or not flow or flow['invite_id']!=mid or flow['stage']!='preview': return
+            if not item or item['sender']!=uid or item['status']!='draft' or item['type']!='wedding' or not flow or flow['invite_id']!=mid or flow['stage']!='preview' or parts[3] not in EVENTS[event_of(item['details'])]['fields']: return
             await self.db.stage(uid,'wededit_'+parts[3],mid)
             return await self.prompt(uid)
         if len(parts)!=3 or not parts[2].isdigit(): return
@@ -1117,7 +1118,7 @@ class App:
         flow=await self.db.flow(uid)
         if not flow or flow['invite_id']!=mid or item['status']!='draft': return
         if action=='wchat' and flow['stage']=='wedding_form':
-            await self.db.stage(uid,'wedding_groom',mid)
+            await self.db.stage(uid,'wedding_'+EVENTS[event_of(item['details'])]['fields'][0],mid)
             return await self.prompt(uid)
         if action=='design' and flow['stage']=='preview' and item['type']=='wedding' and self.free:
             await self.db.stage(uid,'wedding_design',mid)
@@ -1142,7 +1143,7 @@ class App:
         if action in ('design','style') and json.loads(item['details']).get('meeting_direct'): return await self.prompt(uid)
         if action=='design' and flow['stage']=='preview':
             choices = [(f"{d['emoji']} {d['label_uz']}", f"q:style:{mid}:{d['id']}")
-                       for d in DESIGNS.values() if d['type']==item['type']]
+                       for d in (card_designs(event_of(item['details'])) if item['type']=='wedding' else DESIGNS.values()) if d['type']==item['type']]
             return await self.send(uid,'<b>Taklif dizaynini tanlang:</b>\nTanlagandan so‘ng ko‘rinishini ochib tekshirishingiz mumkin.',reply_markup=kb(
                 *(choices[i:i+2] for i in range(0,len(choices),2))))
         if action=='skip' and flow['stage']=='media':
@@ -1155,8 +1156,8 @@ class App:
                 await self.db.stage(uid,'meeting_recipient',mid)
                 return await self.prompt(uid)
             if item['type']=='wedding':
-                labels=['Kuyov','Kelin','Sana','Vaqt','Manzil']
-                return await self.send(uid,'Qaysi ma’lumotni tahrirlaymiz?',reply_markup=kb(*[[(label,f'q:wedit:{mid}:{field}')] for label,field in zip(labels,FIELDS)]))
+                event=EVENTS[event_of(item['details'])]
+                return await self.send(uid,'Qaysi ma’lumotni tahrirlaymiz?',reply_markup=kb(*[[(label,f'q:wedit:{mid}:{field}')] for label,field in zip(event['short'],event['fields'])]))
             await self.db.stage(uid,'media',mid)
         elif action=='confirm' and flow['stage'] in ('preview','c_preview'):
             if item['design']==GIFT_DESIGN and not json.loads(item['details']).get('gift_configured'):

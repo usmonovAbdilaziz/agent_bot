@@ -100,6 +100,6 @@ Meeting public details include `meeting_kind`: `friendship` or `love`. Missing o
 
 ## To‘y formasi va javobi
 
-- `POST /api/invites/{id}/wedding` — faqat egasi. `{groom,bride,date:"KK.OO.YYYY",time:"SS:DD",address}`. Qoralama preview bosqichiga o‘tadi; muddati tugamagan tayyor taklif shu havola bilan yangilanadi. `200 {"saved":true}`, xato qiymat `400`, begona `404`, yopilgan taklif `409`.
+- `POST /api/invites/{id}/wedding` — faqat egasi. Tur `details.event`da saqlanadi (yo‘q bo‘lsa to‘y) va so‘rov bilan o‘zgarmaydi. Tug‘ilgan kunda `groom,bride` o‘rniga `name,age`, sunnat to‘yida `name,host`. `{groom,bride,date:"KK.OO.YYYY",time:"SS:DD",address}`. Qoralama preview bosqichiga o‘tadi; muddati tugamagan tayyor taklif shu havola bilan yangilanadi. `200 {"saved":true}`, xato qiymat `400`, begona `404`, yopilgan taklif `409`.
 - `POST /api/invites/{id}/rsvp` endi `wedding` turida ham ishlaydi: havolani ochgan mehmon bir marta javob beradi.
 - `GET /api/invites/{id}` javobida `create_url`: bepul rejimda mehmon uchun botga havola, egasi uchun bo‘sh.

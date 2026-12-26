@@ -11,7 +11,7 @@ from aiohttp import web
 from designs import DESIGNS, valid_design
 from invitation_store import parse_details, valid_ceremony_details, ceremony_passed
 from web_common import BOT_APP, STATIC, ApiProblem, protect, page, healthz
-from wedding import FIELDS, render_wedding, validated_details
+from wedding import EVENTS, event_of, render_wedding, validated_details
 from love_gift import DESIGN as GIFT_DESIGN, check_code
 from meeting import public_config, requires_plan, validate_response, calendar_file, calendar_signature
 
@@ -323,11 +323,12 @@ async def save_wedding(request):
     app=request.app[BOT_APP]
     try: payload=await request.json()
     except ValueError: raise ApiProblem('Ma’lumot formati noto‘g‘ri.',400) from None
-    if not isinstance(payload,dict) or any(not isinstance(payload.get(field),str) or len(payload[field])>400 for field in FIELDS):
-        raise ApiProblem('Barcha maydonlarni to‘ldiring.',400)
+    if not isinstance(payload,dict): raise ApiProblem('Ma’lumot formati noto‘g‘ri.',400)
     async with app.lock:
         item=await invite_for(request)
         if item['type']!='wedding' or item['sender']!=request['uid']: raise ApiProblem('Taklif topilmadi.',404)
+        if any(not isinstance(payload.get(field),str) or len(payload[field])>400 for field in EVENTS[event_of(item['details'])]['fields']):
+            raise ApiProblem('Barcha maydonlarni to‘ldiring.',400)
         try: status=await app.db.update_wedding(item['id'],request['uid'],payload)
         except ValueError as exc: raise ApiProblem(str(exc),400) from None
         if not status: raise ApiProblem('Bu taklifni endi o‘zgartirib bo‘lmaydi.',409)
@@ -336,7 +337,7 @@ async def save_wedding(request):
         if status=='draft': await app.prompt(request['uid'])
         else: await app.send(request['uid'],'✅ O‘zgarishlar saqlandi. Mehmonlar yangi ma’lumotni shu havolada ko‘radi.')
     except (TelegramAPIError,OSError,TimeoutError) as exc:
-        logging.warning('To‘y formasi xabari yuborilmadi: %s',type(exc).__name__)
+        logging.warning('Taklifnoma formasi xabari yuborilmadi: %s',type(exc).__name__)
     return web.json_response({'saved':True})
 
 @web.middleware

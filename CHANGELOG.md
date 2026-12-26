@@ -2,6 +2,7 @@
 
 ## Bepul o‘sish rejimi
 
+- Uch tur: To‘y, Tug‘ilgan kun, Sunnat to‘yi. Har birining o‘z formasi, rangi va dizaynlari bor; to‘rtta yangi fon `scripts/render_card_art.cjs` bilan chizilgan.
 - `FREE_MODE` (standart yoqilgan): telefon, son tanlash va admin tasdig‘isiz yaratish; kunlik limit.
 - To‘y: avval dizayn, keyin Mini App formasi; “Anor” dizayni; tayyor taklifni tahrirlash.
 - To‘y mehmonlari javob beradi; xarita va taqvim tugmalari; mehmonlar ro‘yxati.

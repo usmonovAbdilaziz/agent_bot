@@ -236,7 +236,18 @@ function Success({ celebrate, effect }) {
   );
 }
 
+const EVENT_FORMS = {
+  wedding: { title: 'To‘y ma’lumotlari', alt: 'To‘y taklifnomasi', facts: details => [['Juftlik', [details.groom, details.bride].filter(Boolean).join(' va ')]],
+    fields: [['groom', 'Kuyov ismi', 'text', 60], ['bride', 'Kelin ismi', 'text', 60], ['date', 'To‘y sanasi', 'date'], ['time', 'Boshlanish vaqti', 'time'], ['address', 'To‘yxona nomi va manzil', 'text', 160]] },
+  birthday: { title: 'Tug‘ilgan kun ma’lumotlari', alt: 'Tug‘ilgan kun taklifnomasi', facts: details => [['Kimga', details.name], ['Yosh', details.age]],
+    fields: [['name', 'Tug‘ilgan kun egasining ismi', 'text', 60], ['age', 'Necha yoshga to‘ladi', 'number'], ['date', 'Bayram sanasi', 'date'], ['time', 'Boshlanish vaqti', 'time'], ['address', 'Bayram o‘tadigan manzil', 'text', 160]] },
+  sunnat: { title: 'Sunnat to‘yi ma’lumotlari', alt: 'Sunnat to‘yi taklifnomasi', facts: details => [['Farzand', details.name], ['Taklif qiladi', details.host]],
+    fields: [['name', 'Farzand ismi', 'text', 60], ['host', 'Kim taklif qiladi (masalan, Karimovlar oilasi)', 'text', 60], ['date', 'To‘y sanasi', 'date'], ['time', 'Boshlanish vaqti', 'time'], ['address', 'To‘yxona nomi yoki manzil', 'text', 160]] }
+};
+const eventOf = invite => Object.hasOwn(EVENT_FORMS, invite.details?.event || '') ? invite.details.event : 'wedding';
+
 function WeddingInvitation({ invite, onStatus }) {
+  const event = EVENT_FORMS[eventOf(invite)];
   const [image, setImage] = useState('');
   const [failed, setFailed] = useState(false);
   const details = invite.details || {};
@@ -256,10 +267,10 @@ function WeddingInvitation({ invite, onStatus }) {
     }).catch(error => { if (!cancelled) { setFailed(true); onStatus(messageFor(error), true); } });
     return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
   }, [invite.id, onStatus, attempt]);
-  return <section className="wedding-invitation">
-    {image ? <img src={image} alt="To‘y taklifnomasi" /> : failed && <button type="button" className="retry" onClick={() => setAttempt(value => value + 1)}>Qayta yuklash</button>}
+  return <section className="wedding-invitation" data-event={eventOf(invite)}>
+    {image ? <img src={image} alt={event.alt} /> : failed && <button type="button" className="retry" onClick={() => setAttempt(value => value + 1)}>Qayta yuklash</button>}
     <dl className="wedding-details">
-      {[[ 'Juftlik', [details.groom, details.bride].filter(Boolean).join(' va ') ],
+      {[...event.facts(details),
         ['Sana', details.date], ['Vaqt', details.time], ['Manzil', details.address]].map(([label,value]) =>
         value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>
@@ -272,15 +283,12 @@ function WeddingInvitation({ invite, onStatus }) {
   </section>;
 }
 
-const WEDDING_FIELDS = [
-  ['groom', 'Kuyov ismi', 'text', 60], ['bride', 'Kelin ismi', 'text', 60],
-  ['date', 'To‘y sanasi', 'date'], ['time', 'Boshlanish vaqti', 'time'], ['address', 'To‘yxona nomi va manzil', 'text', 160]
-];
 const isoDate = value => (value || '').split('.').reverse().join('-');
 function WeddingForm({ invite, onStatus }) {
+  const form = EVENT_FORMS[eventOf(invite)];
   const [values, setValues] = useState(() => {
     const saved = invite.details || {};
-    return { groom: saved.groom || '', bride: saved.bride || '', date: isoDate(saved.date), time: saved.time || '', address: saved.address || '' };
+    return Object.fromEntries(form.fields.map(([name]) => [name, name === 'date' ? isoDate(saved.date) : saved[name] || '']));
   });
   const [pending, setPending] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -296,10 +304,10 @@ function WeddingForm({ invite, onStatus }) {
     finally { setPending(false); }
   };
   if (saved) return <section className="wedding-form"><h1>Saqlandi</h1><p>Davomi botda.</p><button type="button" onClick={() => tg?.close?.()}>Botga qaytish</button></section>;
-  return <form className="wedding-form" onSubmit={submit}>
-    <h1>To‘y ma’lumotlari</h1>
-    {WEDDING_FIELDS.map(([name, label, type, maxLength]) => <label key={name}>{label}
-      <input name={name} type={type} maxLength={maxLength} required autoComplete="off" value={values[name]}
+  return <form className="wedding-form" data-event={eventOf(invite)} onSubmit={submit}>
+    <h1>{form.title}</h1>
+    {form.fields.map(([name, label, type, maxLength]) => <label key={name}>{label}
+      <input name={name} type={type} maxLength={maxLength} {...(type === 'number' ? { min: 1, max: 120, inputMode: 'numeric' } : {})} required autoComplete="off" value={values[name]}
         onChange={event => { const { value } = event.target; setValues(current => ({ ...current, [name]: value })); }} />
     </label>)}
     <button type="submit" disabled={pending}>{pending ? 'Saqlanmoqda…' : 'Saqlash va ko‘rish'}</button>

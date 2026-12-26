@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 from db import DB
 from designs import valid_design
-from wedding import FIELDS, expires_at, validate_field, validated_details
+from wedding import EVENTS, card_designs, card_title, event_of, expires_at, validate_field, validated_details
 from love_gift import DESIGN as GIFT_DESIGN
 from meeting import requires_plan, validate_response
 import json
@@ -294,7 +294,7 @@ class InvitationDB(DB):
     async def stage(self, uid, stage, mid=None):
         await self.run('INSERT OR REPLACE INTO q_flows VALUES(?,?,?)', (uid,stage,mid))
 
-    async def begin(self, uid, invite_type='fun'):
+    async def begin(self, uid, invite_type='fun', event='wedding'):
         async with self.connect(True) as c:
             if not await self._can_publish(c,uid): return None
             row = await (await c.execute("SELECT id FROM q_invites WHERE sender=? AND status='draft'",(uid,))).fetchone()
@@ -302,10 +302,11 @@ class InvitationDB(DB):
                 mid = row['id']
             else:
                 name = await (await c.execute('SELECT full_name FROM q_profiles WHERE uid=?',(uid,))).fetchone()
-                design = 'wedding_classic' if invite_type == 'wedding' else 'classic'
-                cur = await c.execute('INSERT INTO q_invites(sender,title,created_at,type,design) VALUES(?,?,?,?,?)',(uid,name[0][:120],time.time(),invite_type,design))
+                design = 'classic' if invite_type != 'wedding' else 'wedding_classic' if event == 'wedding' else card_designs(event)[0]['id']
+                details = json.dumps({'event': event}) if invite_type == 'wedding' and event != 'wedding' else '{}'
+                cur = await c.execute('INSERT INTO q_invites(sender,title,created_at,type,design,details) VALUES(?,?,?,?,?,?)',(uid,name[0][:120],time.time(),invite_type,design,details))
                 mid = cur.lastrowid
-            stage = ('wedding_design' if self.free_mode else 'wedding_groom') if invite_type == 'wedding' else 'type'
+            stage = ('wedding_design' if self.free_mode else 'wedding_'+EVENTS[event]['fields'][0]) if invite_type == 'wedding' else 'type'
             await c.execute('INSERT OR IGNORE INTO q_flows VALUES(?,?,?)',(uid,stage,mid))
         return mid
 
@@ -373,11 +374,13 @@ class InvitationDB(DB):
 
     async def update_wedding(self, mid, uid, values):
         """Save the whole form at once; published invitations stay editable until they expire."""
-        details = {field: validate_field(field, values[field]) for field in FIELDS}
-        title = f"{details['groom']} & {details['bride']}"[:120]
         async with self.connect(True) as c:
-            row = await (await c.execute("SELECT status,expires_at FROM q_invites WHERE id=? AND sender=? AND type='wedding'",(mid,uid))).fetchone()
+            row = await (await c.execute("SELECT status,expires_at,details FROM q_invites WHERE id=? AND sender=? AND type='wedding'",(mid,uid))).fetchone()
             if not row: return None
+            kind = event_of(row['details'])
+            details = {field: validate_field(field, values[field]) for field in EVENTS[kind]['fields']}
+            if kind != 'wedding': details['event'] = kind
+            title = card_title(details)
             if row['status']=='draft':
                 await c.execute('UPDATE q_invites SET details=?,title=? WHERE id=?',(json.dumps(details,ensure_ascii=False),title,mid))
                 await c.execute('INSERT OR REPLACE INTO q_flows VALUES(?,?,?)',(uid,'preview',mid))
