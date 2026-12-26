@@ -95,8 +95,8 @@ async def test_wedding_and_existing_ceremony_work_together(n, api):
     assert (await api('GET', f'/api/invites/{ceremony_id}', uid=2))[1]['type'] == 'ceremony'
     assert (await api('POST', f'/api/invites/{ceremony_id}/rsvp', uid=2, json={'attending': 1, 'guests': 2}))[0] == 200
     assert (await api('GET', f'/api/invites/{wedding_id}/wedding-image', uid=2))[0] == 200
-    assert (await api('POST', f'/api/invites/{wedding_id}/rsvp', uid=2, json={'attending': 1, 'guests': 2}))[0] == 409
-    assert len(await n.db.all('SELECT * FROM q_rsvps')) == 1
+    assert (await api('POST', f'/api/invites/{wedding_id}/rsvp', uid=2, json={'attending': 1, 'guests': 2}))[0] == 200
+    assert len(await n.db.all('SELECT * FROM q_rsvps')) == 2
     assert len(await n.db.all('SELECT * FROM q_wedding_guests WHERE viewed_at IS NOT NULL')) == 1
 
 

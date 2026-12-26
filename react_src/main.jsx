@@ -241,6 +241,7 @@ function WeddingInvitation({ invite, onStatus }) {
   const [failed, setFailed] = useState(false);
   const details = invite.details || {};
   const [attempt, setAttempt] = useState(0);
+  const complete = Boolean(details.date && details.time && details.address);
   useEffect(() => {
     let cancelled = false;
     let url;
@@ -262,8 +263,47 @@ function WeddingInvitation({ invite, onStatus }) {
         ['Sana', details.date], ['Vaqt', details.time], ['Manzil', details.address]].map(([label,value]) =>
         value && <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>
-    {invite.preview && <p>Oluvchiga shunday ko‘rinadi. Tasdiqlash uchun botga qayting.</p>}
+    {complete && <div className="ceremony-links">
+      <button type="button" onClick={() => openExternal(`https://yandex.uz/maps/?text=${encodeURIComponent(details.address)}`, text => onStatus(text, true))}>Xaritada qidirish</button>
+      <button type="button" onClick={() => openExternal(calendarURL(invite), text => onStatus(text, true))}>Taqvimga qo‘shish</button>
+    </div>}
+    {invite.preview ? <p>Oluvchiga shunday ko‘rinadi. Tasdiqlash uchun botga qayting.</p> : complete && <Rsvp invite={invite} />}
+    <CreateOwn invite={invite} />
   </section>;
+}
+
+const WEDDING_FIELDS = [
+  ['groom', 'Kuyov ismi', 'text', 60], ['bride', 'Kelin ismi', 'text', 60],
+  ['date', 'To‘y sanasi', 'date'], ['time', 'Boshlanish vaqti', 'time'], ['address', 'To‘yxona nomi va manzil', 'text', 160]
+];
+const isoDate = value => (value || '').split('.').reverse().join('-');
+function WeddingForm({ invite, onStatus }) {
+  const [values, setValues] = useState(() => {
+    const saved = invite.details || {};
+    return { groom: saved.groom || '', bride: saved.bride || '', date: isoDate(saved.date), time: saved.time || '', address: saved.address || '' };
+  });
+  const [pending, setPending] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const submit = async event => {
+    event.preventDefault();
+    if (pending) return;
+    setPending(true); onStatus('');
+    try {
+      await api(`/invites/${invite.id}/wedding`, { method: 'POST', json: { ...values, date: values.date.split('-').reverse().join('.'), time: values.time.slice(0, 5) } });
+      setSaved(true);
+      setTimeout(() => tg?.close?.(), 900);
+    } catch (error) { onStatus(messageFor(error), true); }
+    finally { setPending(false); }
+  };
+  if (saved) return <section className="wedding-form"><h1>Saqlandi</h1><p>Davomi botda.</p><button type="button" onClick={() => tg?.close?.()}>Botga qaytish</button></section>;
+  return <form className="wedding-form" onSubmit={submit}>
+    <h1>To‘y ma’lumotlari</h1>
+    {WEDDING_FIELDS.map(([name, label, type, maxLength]) => <label key={name}>{label}
+      <input name={name} type={type} maxLength={maxLength} required autoComplete="off" value={values[name]}
+        onChange={event => { const { value } = event.target; setValues(current => ({ ...current, [name]: value })); }} />
+    </label>)}
+    <button type="submit" disabled={pending}>{pending ? 'Saqlanmoqda…' : 'Saqlash va ko‘rish'}</button>
+  </form>;
 }
 
 function FunInvitation({ invite, onStatus, accepted }) {
@@ -346,16 +386,7 @@ function calendarURL(invite) {
     ctz:'Asia/Tashkent', location:d.address, details:d.note || '' });
   return `https://calendar.google.com/calendar/render?${params}`;
 }
-function CeremonyInvitation({ invite, onStatus }) {
-  const details = invite.details;
-  const design = DESIGNS[invite.design]?.type === 'ceremony' ? invite.design : 'nafis';
-  const [opening, setOpening] = useState(() => design === 'envelope' && !matchMedia('(prefers-reduced-motion: reduce)').matches);
-  useEffect(() => {
-    if (!opening) return undefined;
-    const timer = setTimeout(() => setOpening(false), 1350);
-    return () => clearTimeout(timer);
-  }, [opening]);
-  const position = ['top', 'center', 'bottom'].includes(details?.layout?.text_position) ? details.layout.text_position : 'bottom';
+function Rsvp({ invite }) {
   const [closed, setClosed] = useState(Boolean(invite.rsvp_closed));
   const [selection, setSelection] = useState(null);
   const [guests, setGuests] = useState(1);
@@ -363,11 +394,6 @@ function CeremonyInvitation({ invite, onStatus }) {
   const [submitted, setSubmitted] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const map = safeMapURL(details.map_url);
-  const openLink = url => {
-    if (tg?.openLink) tg.openLink(url);
-    else setError('Havolani ochib bo‘lmadi. Telegram orqali qayta oching.');
-  };
   const submit = async () => {
     if (pending || selection === null || invite.preview) return;
     setPending(true); setError('');
@@ -382,23 +408,7 @@ function CeremonyInvitation({ invite, onStatus }) {
     }
     finally { setPending(false); }
   };
-  return <section className={`invitation ceremony ceremony-${design} position-${position}`}>
-    {opening && <button className="envelope-intro" type="button" autoFocus onClick={() => setOpening(false)} aria-label="Konvertni ochish, animatsiyani o‘tkazib yuborish"><span className="envelope-shape" aria-hidden="true"><span className="envelope-flap" /><span className="envelope-seal">✦</span></span><span>Taklifni ochish</span></button>}
-    <BackgroundMedia invite={invite} onError={message => onStatus(message, true)} />
-    <div className="scrim" aria-hidden="true" />
-    {!opening && <div className="invitation-content"><div className="text-panel ceremony-panel" tabIndex="0">
-      <h1>{invite.title}</h1>
-      <div className="ceremony-cards">
-        <section className="ceremony-card"><h2>Marosim</h2><p>{CEREMONY_NAMES[details.event_kind] || details.event_kind}</p></section>
-        <section className="ceremony-card ceremony-date"><h2>Sana va vaqt</h2><p>{design === 'ticket' ? <><span>{ceremonyDate(details.date)}</span><span>{details.time}</span></> : <>{ceremonyDate(details.date)} · {details.time}</>}</p></section>
-        <section className="ceremony-card"><h2>Manzil</h2><p>{details.address}</p></section>
-        {details.program?.length > 0 && <section className="ceremony-card"><h2>Dastur</h2><ul>{details.program.map((line,index)=><li key={index}>{line}</li>)}</ul></section>}
-        {details.note && <section className="ceremony-card"><h2>Qo‘shimcha ma’lumot</h2><p className="description">{details.note}</p></section>}
-      </div>
-      <div className="ceremony-links">
-        {map && <button type="button" onClick={()=>openLink(map)}>Xaritada ochish</button>}
-        <button type="button" onClick={()=>openLink(calendarURL(invite))}>Taqvimga qo‘shish</button>
-      </div>
+  return (
       <section className="rsvp" aria-labelledby="rsvp-title">
         {response ? <>
           <h2 id="rsvp-title">{submitted ? 'Javobingiz uchun rahmat!' : 'Siz javob bergansiz'}</h2>
@@ -420,12 +430,59 @@ function CeremonyInvitation({ invite, onStatus }) {
         </>}
         {error && <p role="alert" className="rsvp-error">{error}</p>}
       </section>
+  );
+}
+
+function openExternal(url, onError) {
+  if (tg?.openLink) tg.openLink(url);
+  else onError('Havolani ochib bo‘lmadi. Telegram orqali qayta oching.');
+}
+
+function CreateOwn({ invite }) {
+  if (invite.preview || !invite.create_url) return null;
+  return <button type="button" className="create-own" onClick={() => tg?.openTelegramLink?.(invite.create_url)}>O‘zingizga ham bepul taklifnoma yarating</button>;
+}
+
+function CeremonyInvitation({ invite, onStatus }) {
+  const details = invite.details;
+  const design = DESIGNS[invite.design]?.type === 'ceremony' ? invite.design : 'nafis';
+  const [opening, setOpening] = useState(() => design === 'envelope' && !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    if (!opening) return undefined;
+    const timer = setTimeout(() => setOpening(false), 1350);
+    return () => clearTimeout(timer);
+  }, [opening]);
+  const position = ['top', 'center', 'bottom'].includes(details?.layout?.text_position) ? details.layout.text_position : 'bottom';
+  const [error, setError] = useState('');
+  const map = safeMapURL(details.map_url);
+  const openLink = url => openExternal(url, setError);
+  return <section className={`invitation ceremony ceremony-${design} position-${position}`}>
+    {opening && <button className="envelope-intro" type="button" autoFocus onClick={() => setOpening(false)} aria-label="Konvertni ochish, animatsiyani o‘tkazib yuborish"><span className="envelope-shape" aria-hidden="true"><span className="envelope-flap" /><span className="envelope-seal">✦</span></span><span>Taklifni ochish</span></button>}
+    <BackgroundMedia invite={invite} onError={message => onStatus(message, true)} />
+    <div className="scrim" aria-hidden="true" />
+    {!opening && <div className="invitation-content"><div className="text-panel ceremony-panel" tabIndex="0">
+      <h1>{invite.title}</h1>
+      <div className="ceremony-cards">
+        <section className="ceremony-card"><h2>Marosim</h2><p>{CEREMONY_NAMES[details.event_kind] || details.event_kind}</p></section>
+        <section className="ceremony-card ceremony-date"><h2>Sana va vaqt</h2><p>{design === 'ticket' ? <><span>{ceremonyDate(details.date)}</span><span>{details.time}</span></> : <>{ceremonyDate(details.date)} · {details.time}</>}</p></section>
+        <section className="ceremony-card"><h2>Manzil</h2><p>{details.address}</p></section>
+        {details.program?.length > 0 && <section className="ceremony-card"><h2>Dastur</h2><ul>{details.program.map((line,index)=><li key={index}>{line}</li>)}</ul></section>}
+        {details.note && <section className="ceremony-card"><h2>Qo‘shimcha ma’lumot</h2><p className="description">{details.note}</p></section>}
+      </div>
+      <div className="ceremony-links">
+        {map && <button type="button" onClick={()=>openLink(map)}>Xaritada ochish</button>}
+        <button type="button" onClick={()=>openLink(calendarURL(invite))}>Taqvimga qo‘shish</button>
+      </div>
+      {error && <p role="alert" className="rsvp-error">{error}</p>}
+      <Rsvp invite={invite} />
+      <CreateOwn invite={invite} />
     </div></div>}
   </section>;
 }
 
 function App() {
   const id = new URLSearchParams(location.search).get('invite');
+  const editing = new URLSearchParams(location.search).get('form') === '1';
   const [screen, setScreen] = useState('loading');
   const [invite, setInvite] = useState(null);
   const [status, setStatus] = useState({ text: 'Taklif ochilmoqda…', error: false });
@@ -469,7 +526,9 @@ function App() {
       {status.text && <p id="status" role="status" className={status.error ? 'error' : ''}>{status.text}</p>}
       {screen === 'loading' && <div className="loading-card" aria-hidden="true"><span /><span /><span /></div>}
       {screen === 'error' && <button type="button" className="retry" onClick={load}>Qayta urinish</button>}
-      {screen === 'ready' && invite && (invite.type === 'wedding'
+      {screen === 'ready' && invite && (invite.type === 'wedding' && invite.preview && editing
+        ? <WeddingForm invite={invite} onStatus={showStatus} />
+        : invite.type === 'wedding'
         ? <WeddingInvitation invite={invite} onStatus={showStatus} />
         : invite.design === 'meeting'
         ? <Meeting key={invite.id} invite={invite} api={api} onStatus={showStatus} renderMedia={data => <BackgroundMedia invite={data} onError={message => showStatus(message, true)} />} />

@@ -248,6 +248,18 @@
     }
   },
   {
+    "id": "wedding_anor",
+    "type": "wedding",
+    "label_uz": "Anor",
+    "emoji": "❤️",
+    "effect": "none",
+    "behavior": {
+      "evasive_no": false,
+      "show_sticker": false,
+      "rsvp": false
+    }
+  },
+  {
     "id": "wedding_classic",
     "type": "wedding",
     "label_uz": "Oltin hoshiyali",

@@ -1,5 +1,12 @@
 # Changelog
 
+## Bepul o‘sish rejimi
+
+- `FREE_MODE` (standart yoqilgan): telefon, son tanlash va admin tasdig‘isiz yaratish; kunlik limit.
+- To‘y: avval dizayn, keyin Mini App formasi; “Anor” dizayni; tayyor taklifni tahrirlash.
+- To‘y mehmonlari javob beradi; xarita va taqvim tugmalari; mehmonlar ro‘yxati.
+- “O‘zingizga ham bepul taklifnoma yarating” tugmasi, `s_` reklama havolalari va manba hisoboti.
+
 ## M0–M6
 
 - M0: umumiy dizayn reyestri va eski takliflar mosligi.

@@ -1,9 +1,11 @@
 """Wedding invitation validation and replaceable image template."""
 from datetime import datetime, timedelta, timezone
+from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
 import json
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+from designs import DESIGNS
 
 ASSETS = Path(__file__).resolve().parent / 'wedding_assets'
 UZ_TZ = timezone(timedelta(hours=5))
@@ -50,10 +52,39 @@ def expires_at(data):
     return datetime(date.year, date.month, date.day, 23, 59, 59, tzinfo=UZ_TZ).timestamp()
 
 
+@lru_cache(maxsize=1)
+def _script_glyphs():
+    font = ImageFont.truetype(str(ASSETS / 'MarckScript-Regular.ttf'), 40)
+    missing = bytes(font.getmask('\uffff'))
+    return font, missing
+
+
+@lru_cache(maxsize=512)
+def has_glyph(char):
+    font, missing = _script_glyphs()
+    return char.isspace() or bytes(font.getmask(char)) != missing
+
+
+@lru_cache(maxsize=1)
+def render_samples():
+    """All wedding designs side by side, shown before any question is asked."""
+    sample = {'groom': 'Sardor', 'bride': 'Madina', 'date': '17.04.2027', 'time': '18:00',
+              'address': 'Toshkent shahri, to‘yxona nomi'}
+    designs = [key for key, value in DESIGNS.items() if value['type'] == 'wedding']
+    sheet = Image.new('RGB', (380 * len(designs) + 20, 680), '#ffffff')
+    for index, design in enumerate(designs):
+        with Image.open(BytesIO(render_wedding(sample, design))) as card:
+            sheet.paste(card.resize((360, 640), Image.Resampling.LANCZOS), (20 + index * 380, 20))
+    output = BytesIO()
+    sheet.save(output, 'JPEG', quality=88)
+    return output.getvalue()
+
+
 def render_wedding(data, design='wedding_classic'):
     """Render the selected invitation with bounded, dynamically fitted text."""
     floral = design == 'wedding_floral'
-    artwork = 'ivory-floral.png' if floral else 'marble-gold.png'
+    anor = design == 'wedding_anor'
+    artwork = 'anor.png' if anor else 'ivory-floral.png' if floral else 'marble-gold.png'
     with Image.open(ASSETS / artwork) as source:
         image = ImageOps.fit(source.convert('RGB'), (720, 1280), method=Image.Resampling.LANCZOS)
     draw = ImageDraw.Draw(image)
@@ -99,7 +130,20 @@ def render_wedding(data, design='wedding_classic'):
 
     date = parse_date(data['date'])
     month_year = f'{MONTHS[date.month - 1].capitalize()} {date.year}'
-    if floral:
+    if anor:
+        wine = '#8a1236'
+        # Marck Script has no Қ/Ғ/Ҳ; both names switch together so they stay a pair.
+        script = str(ASSETS / 'MarckScript-Regular.ttf')
+        script = script if all(has_glyph(char) for char in data['groom'] + data['bride']) else serif
+        text_box('To‘y taklifnomasi', (150, 185, 570, 230), 26, font_path=serif, color=wine)
+        text_box(data['groom'], (120, 285, 600, 375), 76, font_path=script, color=wine)
+        text_box('va', (300, 378, 420, 420), 28, font_path=serif, color=wine)
+        text_box(data['bride'], (120, 422, 600, 512), 76, font_path=script, color=wine)
+        text_box('Sizni nikoh to‘yimizga taklif etamiz', (140, 545, 580, 620), 25, font_path=serif)
+        text_box(f'{date.day} {month_year}', (130, 655, 590, 710), 38, strong=True, color=wine)
+        text_box(f'{WEEKDAYS[date.weekday()]}, {data["time"]}', (150, 715, 570, 760), 27)
+        text_box(data['address'], (125, 800, 595, 950), 28, strong=True)
+    elif floral:
         text_box('TO‘Y TAKLIFNOMASI', (120, 155, 600, 210), 25, font_path=serif, color=gold)
         text_box(data['groom'], (130, 463, 320, 540), 30, strong=True)
         text_box('&', (325, 466, 395, 538), 30, font_path=serif, color=gold)

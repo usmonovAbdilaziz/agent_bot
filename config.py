@@ -22,6 +22,8 @@ class Config:
     enable_ceremony: bool = False
     media_concurrency: int = 4
     media_rate_limit: int = 120
+    free_mode: bool = False
+    free_daily_limit: int = 10
 
     @classmethod
     def load(cls, env_file=None):
@@ -53,5 +55,9 @@ class Config:
         media_concurrency=int(os.getenv('MEDIA_DOWNLOAD_CONCURRENCY','4'))
         media_rate_limit=int(os.getenv('MEDIA_RATE_LIMIT_PER_MINUTE','120'))
         if media_concurrency < 1 or media_rate_limit < 1: raise ValueError('Media limitlari musbat bo‘lishi kerak.')
+        free=os.getenv('FREE_MODE','true').strip().lower()
+        if free not in ('true','false','1','0','on','off'): raise ValueError('FREE_MODE true yoki false bo‘lishi kerak.')
+        free_daily_limit=int(os.getenv('FREE_DAILY_LIMIT','10'))
+        if free_daily_limit < 1: raise ValueError('FREE_DAILY_LIMIT musbat bo‘lishi kerak.')
         if max_responses < 1 or rate_limit < 1: raise ValueError('RSVP limitlari musbat bo‘lishi kerak.')
-        return cls(token,phone,mode=='on',ttl,idle,str(path if path.is_absolute() else ROOT/path),webapp_url,port,max_responses,rate_limit,flag in ('true','1','on'),media_concurrency,media_rate_limit)
+        return cls(token,phone,mode=='on',ttl,idle,str(path if path.is_absolute() else ROOT/path),webapp_url,port,max_responses,rate_limit,flag in ('true','1','on'),media_concurrency,media_rate_limit,free in ('true','1','on'),free_daily_limit)

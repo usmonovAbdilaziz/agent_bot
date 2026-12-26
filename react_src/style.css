@@ -287,3 +287,19 @@ main:has(.invitation) { max-width: none; padding: 0; }
 .ceremony-mosaic .rsvp button[aria-pressed=true] { outline-color: #ff9eaa; background: #ffd0a0; }
 @media (max-width: 360px) { .ceremony-mosaic .ceremony-panel { border-radius: 14px; padding: 16px; } .ceremony-mosaic .ceremony-card { padding: 12px; } }
 @media (prefers-reduced-motion: reduce) { .ceremony-mosaic .ceremony-panel, .ceremony-mosaic .ceremony-card { scroll-behavior: auto; } }
+
+/* Wedding form, answers and the guest's own-invitation button */
+.wedding-form { width: min(100%, 480px); margin: 0 auto; padding: 8px 0 24px; text-align: left; }
+.wedding-form label { display: block; margin-top: 14px; font-weight: 600; }
+.wedding-form input { display: block; width: 100%; min-height: 48px; margin-top: 6px; padding: 10px 12px; border: 1px solid #8a7177; border-radius: 12px; font: inherit; font-size: 16px; font-weight: 400; color: #241418; background: #fff; color-scheme: light; }
+.wedding-form input:focus-visible { outline: 3px solid #1769c2; outline-offset: 2px; }
+.wedding-form button { width: 100%; min-height: 50px; margin-top: 20px; color: #fff; background: #8a1236; }
+.wedding-form button:disabled { opacity: .6; }
+.wedding-invitation .rsvp h2 { color: inherit; }
+.wedding-invitation .rsvp { border-top-color: #8a717766; }
+.wedding-invitation .rsvp .rsvp-submit { color: #fff; background: #8a1236; }
+.wedding-invitation .rsvp-submit:disabled { opacity: .6; }
+.wedding-invitation .rsvp-error { color: inherit; }
+.create-own { width: 100%; min-height: 48px; margin-top: 18px; color: #8a1236; background: #fbe6ea; }
+.wedding-invitation .ceremony-links button, .wedding-invitation .rsvp-options button, .wedding-invitation .guest-stepper button { color: #4d1022; background: #fbe6ea; }
+.wedding-invitation .rsvp button[aria-pressed=true] { color: #fff; background: #8a1236; outline-color: #d98a9f; }

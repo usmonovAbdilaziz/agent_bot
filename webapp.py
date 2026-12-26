@@ -1,15 +1,17 @@
 """Receiver-only Mini App API. Acceptance never starts a relay session."""
 import io
+import logging
 import time
 import asyncio
 import hmac
 from collections import OrderedDict
 from urllib.parse import urlencode
+from aiogram.exceptions import TelegramAPIError
 from aiohttp import web
 from designs import DESIGNS, valid_design
 from invitation_store import parse_details, valid_ceremony_details, ceremony_passed
 from web_common import BOT_APP, STATIC, ApiProblem, protect, page, healthz
-from wedding import render_wedding, validated_details
+from wedding import FIELDS, render_wedding, validated_details
 from love_gift import DESIGN as GIFT_DESIGN, check_code
 from meeting import public_config, requires_plan, validate_response, calendar_file, calendar_signature
 
@@ -78,12 +80,14 @@ async def legacy_detail(request):
     details['layout'] = {**details.get('layout', {}), 'text_position': details.get('layout', {}).get('text_position', 'bottom')}
     if item['design'] in DESIGNS and not valid_design(item['design'],item['type']): raise ApiProblem('Taklif dizayni turiga mos emas.',409)
     design = item['design'] if valid_design(item['design'], item['type']) else ('nafis' if item['type']=='ceremony' else 'wedding_classic' if item['type']=='wedding' else 'classic')
-    response = await request.app[BOT_APP].db.one('SELECT attending,guests,responded_at FROM q_rsvps WHERE invite_id=? AND telegram_user_id=?',(item['id'],request['uid'])) if item['type']=='ceremony' else None
+    response = await request.app[BOT_APP].db.one('SELECT attending,guests,responded_at FROM q_rsvps WHERE invite_id=? AND telegram_user_id=?',(item['id'],request['uid'])) if item['type'] in ('ceremony','wedding') else None
+    app = request.app[BOT_APP]
     return web.json_response({k:item[k] for k in ('id','title','description','media_kind','status')} | {
         'design':design,
         'type':item['type'], 'share_mode':item['share_mode'], 'details':details,
         'preview':request['uid']==item['sender'], 'rsvp':dict(response) if response else None,
-        'rsvp_closed':item['type']=='ceremony' and ceremony_passed(details)})
+        'create_url':f'https://t.me/{app.username}?start=g_{item["id"]}' if app.free and request['uid']!=item['sender'] else '',
+        'rsvp_closed':item['type'] in ('ceremony','wedding') and ceremony_passed(details)})
 
 async def gift_locked(request, item):
     if item['design']!=GIFT_DESIGN or request['uid']==item['sender']:
@@ -304,8 +308,8 @@ async def rsvp(request):
     name=' '.join(filter(None,[person.first_name,person.last_name])) or 'Oluvchi'
     async with app.lock:
         item=await invite_for(request)
-        if item['type']!='ceremony': raise ApiProblem('Bu taklifda RSVP mavjud emas.',409)
-        if item['sender']==request['uid'] or (item['share_mode']=='single' and item['receiver']!=request['uid']): raise ApiProblem('Faqat oluvchi javob beradi.',403)
+        if item['type'] not in ('ceremony','wedding'): raise ApiProblem('Bu taklifda RSVP mavjud emas.',409)
+        if item['sender']==request['uid'] or (item['type']=='ceremony' and item['share_mode']=='single' and item['receiver']!=request['uid']): raise ApiProblem('Faqat oluvchi javob beradi.',403)
         async with request.app[PHOTO_LOCK]:
             response=await app.db.rsvp(item['id'],request['uid'],attending,guests if attending else 0,name,app.cfg.rsvp_max_responses)
             if response=='passed': raise ApiProblem('Marosim o‘tib ketgan.',409,'rsvp_closed')
@@ -314,6 +318,26 @@ async def rsvp(request):
             if item['media_kind']=='photo': request.app[PHOTO_CACHE].remove(item['file_id'])
     await app.notify_rsvp(item['id'],request['uid'])
     return web.json_response({'rsvp':response})
+
+async def save_wedding(request):
+    app=request.app[BOT_APP]
+    try: payload=await request.json()
+    except ValueError: raise ApiProblem('Ma’lumot formati noto‘g‘ri.',400) from None
+    if not isinstance(payload,dict) or any(not isinstance(payload.get(field),str) or len(payload[field])>400 for field in FIELDS):
+        raise ApiProblem('Barcha maydonlarni to‘ldiring.',400)
+    async with app.lock:
+        item=await invite_for(request)
+        if item['type']!='wedding' or item['sender']!=request['uid']: raise ApiProblem('Taklif topilmadi.',404)
+        try: status=await app.db.update_wedding(item['id'],request['uid'],payload)
+        except ValueError as exc: raise ApiProblem(str(exc),400) from None
+        if not status: raise ApiProblem('Bu taklifni endi o‘zgartirib bo‘lmaydi.',409)
+    # Data is already saved; a Telegram outage must not make the form look failed.
+    try:
+        if status=='draft': await app.prompt(request['uid'])
+        else: await app.send(request['uid'],'✅ O‘zgarishlar saqlandi. Mehmonlar yangi ma’lumotni shu havolada ko‘radi.')
+    except (TelegramAPIError,OSError,TimeoutError) as exc:
+        logging.warning('To‘y formasi xabari yuborilmadi: %s',type(exc).__name__)
+    return web.json_response({'saved':True})
 
 @web.middleware
 async def media_policy(request, handler):
@@ -346,6 +370,7 @@ def create_web_app(app):
     server.router.add_get('/files/meeting/{mid}.ics',meeting_calendar_download)
     server.router.add_post('/api/invites/{mid}/accept',accept)
     server.router.add_post('/api/invites/{mid}/rsvp',rsvp)
+    server.router.add_post('/api/invites/{mid}/wedding',save_wedding)
     server.router.add_post('/api/invites/{mid}/unlock',unlock_gift)
     server.router.add_static('/assets',STATIC,show_index=False)
     return server

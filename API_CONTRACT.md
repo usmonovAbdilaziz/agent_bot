@@ -97,3 +97,9 @@ New ceremony links expire at midnight Asia/Tashkent following the event day plus
 
 
 Meeting public details include `meeting_kind`: `friendship` or `love`. Missing or unknown stored values default to `love` for existing invitation links. The bot selects the direction before collecting meeting details; the API continues using `type=fun`, `design=meeting` and the existing acceptance/calendar endpoints.
+
+## To‘y formasi va javobi
+
+- `POST /api/invites/{id}/wedding` — faqat egasi. `{groom,bride,date:"KK.OO.YYYY",time:"SS:DD",address}`. Qoralama preview bosqichiga o‘tadi; muddati tugamagan tayyor taklif shu havola bilan yangilanadi. `200 {"saved":true}`, xato qiymat `400`, begona `404`, yopilgan taklif `409`.
+- `POST /api/invites/{id}/rsvp` endi `wedding` turida ham ishlaydi: havolani ochgan mehmon bir marta javob beradi.
+- `GET /api/invites/{id}` javobida `create_url`: bepul rejimda mehmon uchun botga havola, egasi uchun bo‘sh.

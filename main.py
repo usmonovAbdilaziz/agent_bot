@@ -20,7 +20,7 @@ from aiogram.types import (CopyTextButton, LinkPreviewOptions, BotCommand, Callb
     KeyboardButton, Message, ReplyKeyboardMarkup, ReplyKeyboardRemove, WebAppInfo, MenuButtonCommands, BufferedInputFile)
 from designs import DESIGNS, valid_design
 from config import Config
-from wedding import FIELDS, validate_field, validated_details, render_wedding
+from wedding import FIELDS, validate_field, validated_details, render_wedding, render_samples
 from invitation_store import InvitationDB, parse_details, valid_ceremony_details, EVENT_KINDS, ceremony_expiry
 from love_gift import DESIGN as GIFT_DESIGN, code_hash, music_url
 from meeting import name as meeting_name, slots as meeting_slots, time_label, PLANS
@@ -55,6 +55,8 @@ class App:
         self.photo_lock = asyncio.Lock()
         self.ready = False
         self.rsvp_requests = {}
+        self.free = getattr(cfg,'free_mode',False)
+        if self.free: db.free_mode = True
 
     async def admin(self):
         value = await self.db.setting('admin')
@@ -64,7 +66,7 @@ class App:
         return hmac.new(self.cfg.token.encode(),value.encode(),hashlib.sha256).hexdigest()
 
     async def is_sender(self, uid):
-        return uid == await self.admin() or bool(await self.db.one('SELECT 1 FROM q_senders WHERE uid=?',(uid,)))
+        return self.free or uid == await self.admin() or bool(await self.db.one('SELECT 1 FROM q_senders WHERE uid=?',(uid,)))
 
     async def call(self, uid, method, **kwargs):
         for attempt in range(2):
@@ -182,18 +184,24 @@ class App:
                 logging.error('Sender xabari navbati: %s', type(exc).__name__)
             await asyncio.sleep(15)
 
-    def web_button(self, label, mid):
-        return InlineKeyboardButton(text=label,web_app=WebAppInfo(url=self.cfg.webapp_url+'/?'+urlencode({'invite':mid})))
+    def web_button(self, label, mid, form=False):
+        query={'invite':mid} | ({'form':1} if form else {})
+        return InlineKeyboardButton(text=label,web_app=WebAppInfo(url=self.cfg.webapp_url+'/?'+urlencode(query)))
 
     async def home(self, uid):
         admin = uid == await self.admin()
+        if self.free and not await self.admin(): return await self.contact_prompt(uid)
         sender = await self.is_sender(uid)
         flow = await self.db.flow(uid) if sender else None
         if sender:
             rows = [[('Davom etish' if flow else 'Taklif yaratish','q:continue' if flow else 'q:choose')],
                     [('Mening takliflarim','q:invites'),('Yordam','q:help')]]
             if admin: rows.append([('Admin','q:admin')])
-            await self.send(uid,'<b>Bosh menyu</b>',reply_markup=kb(*rows))
+            welcome='<b>Bosh menyu</b>'
+            if self.free and not flow and not await self.db.one("SELECT 1 FROM q_invites WHERE sender=? AND token IS NOT NULL LIMIT 1",(uid,)):
+                welcome=('<b>Taklifnomangizni bepul yarating</b>\n\n1. Dizaynni tanlang\n2. Ma’lumotlarni yozing\n3. Ko‘rib tasdiqlang\n'
+                         '4. Havolani mehmonlarga yuboring\n\nKim kelishini shu botda ko‘rasiz.')
+            await self.send(uid,welcome,reply_markup=kb(*rows))
         elif not await self.admin():
             await self.contact_prompt(uid)
         else:
@@ -214,6 +222,9 @@ class App:
 
     async def admin_menu(self, uid):
         if uid != await self.admin(): return await self.home(uid)
+        if self.free:
+            return await self.send(uid,'<b>Admin</b>\nBepul rejim yoqilgan.',reply_markup=kb(
+                [('⚙️ Hisobot','q:settings'),('Fikrlar','q:ideas')],[('Orqaga','q:home')]))
         await self.send(uid,'<b>Admin</b>',reply_markup=kb(
             [('O‘zim','q:choose'),('Boshqa raqam','q:phone')],
             [('Sender so‘rovlari','q:requests'),('Takliflar','q:ideas')],
@@ -253,10 +264,22 @@ class App:
                 break
             row = published.get(key)
             lines.append(f'{day:%d.%m} · {activity.get(key,0)} / {row["creators"] if row else 0} / {row["invites"] if row else 0}')
+        if self.free: lines.extend(await self.growth_lines())
         lines.extend(['', f'Kunlik hisob boshlangan vaqt: {esc(since)}.',
                       'Faol odam — botga xabar yuborgan yoki menyu tugmasini bosgan foydalanuvchi. Taklifnoma tasdiqlanganda hisoblanadi.'])
         return await self.send(uid, '\n'.join(lines), reply_markup=kb(
             [('Foydalanuvchilar','q:reportusers:0')], [('Yangilash','q:settings'),('Orqaga','q:admin')]))
+
+    async def growth_lines(self):
+        guests=await self.db.one('SELECT count(*) AS n FROM q_wedding_guests WHERE viewed_at IS NOT NULL')
+        rows=await self.db.all('''SELECT s.source, count(*) AS came,
+            sum(EXISTS(SELECT 1 FROM q_invites i WHERE i.sender=s.uid AND i.token IS NOT NULL)) AS created
+            FROM q_sources s GROUP BY s.source ORDER BY came DESC, s.source LIMIT 8''')
+        lines=['','<b>O‘sish</b>',f'To‘y taklifnomasini ochgan mehmonlar: <b>{guests["n"]}</b>']
+        if rows:
+            lines.append('Manba · Keldi / Taklifnoma yaratdi')
+            lines.extend(f'{esc(row["source"])} · {row["came"]} / {row["created"]}' for row in rows)
+        return lines
 
     async def report_users(self, uid, page):
         if uid != await self.admin():
@@ -389,10 +412,11 @@ class App:
                 profile=await self.db.one('SELECT full_name FROM q_profiles WHERE uid=?',(row['uid'],))
                 name=profile['full_name'] if profile else str(row['uid'])
                 text=f'<b>Taklif #{row["id"]}</b>\n{esc(name)} (ID: {row["uid"]})\n\n{esc(row["body"])}'
-                markup=kb([('1 ta ruxsat berish',f'q:idea_yes:{row["id"]}'),('Rad etish',f'q:idea_no:{row["id"]}')])
+                markup=kb([('Ma’qullash' if self.free else '1 ta ruxsat berish',f'q:idea_yes:{row["id"]}'),('Rad etish',f'q:idea_no:{row["id"]}')])
             else:
                 target=row['uid']
-                text=('✅ Taklifingiz ma’qullandi. Sizga 1 ta havola yaratish huquqi berildi. /start' if row['status']=='approved'
+                text=('✅ Fikringiz ma’qullandi. Rahmat!' if self.free and row['status']=='approved' else
+                      '✅ Taklifingiz ma’qullandi. Sizga 1 ta havola yaratish huquqi berildi. /start' if row['status']=='approved'
                       else 'Taklifingiz ko‘rib chiqildi, hozircha ma’qullanmadi.')
                 markup=None
             try:
@@ -486,6 +510,17 @@ class App:
                 [('Pastda',f'q:layout:{mid}:bottom'),('O‘tkazib yuborish',f'q:layout:{mid}:bottom')]))
         elif flow['stage']=='preview':
             await self.preview(uid,item)
+        elif flow['stage']=='wedding_design':
+            choices=[(f"{d['emoji']} {d['label_uz']}",f"q:wpick:{mid}:{d['id']}") for d in DESIGNS.values() if d['type']=='wedding']
+            samples=await asyncio.to_thread(render_samples)
+            await self.call(uid,self.bot.send_photo,photo=BufferedInputFile(samples,filename='dizaynlar.jpg'),
+                caption='<b>1/4 · Dizaynni tanlang</b>\nKeyin istalgan payt almashtirasiz.',
+                reply_markup=kb(choices,[('Orqaga','q:back'),('Bekor qilish','q:cancel')]))
+        elif flow['stage']=='wedding_form':
+            await self.send(uid,'<b>2/4 · Ma’lumotlar</b>\nIsmlar, sana, vaqt va manzilni bitta formada to‘ldiring.',
+                reply_markup=InlineKeyboardMarkup(inline_keyboard=[[self.web_button('Formani to‘ldirish',mid,form=True)],
+                    [InlineKeyboardButton(text='Chatda yozaman',callback_data=f'q:wchat:{mid}')],
+                    [InlineKeyboardButton(text='Orqaga',callback_data='q:back'),InlineKeyboardButton(text='Bekor qilish',callback_data='q:cancel')]]))
         elif flow['stage'].startswith(('wedding_', 'wededit_')):
             labels={'groom':'Kuyov ismini kiriting.', 'bride':'Kelin ismini kiriting.',
                     'date':'To‘y sanasini kiriting. Masalan: 12.11.2027',
@@ -503,6 +538,12 @@ class App:
             await self.call(uid,self.bot.send_photo,photo=BufferedInputFile(render_wedding(details,item['design']),filename='taklifnoma.png'))
             rows=[]
             if self.cfg.webapp_url: rows.append([self.web_button('Ko‘rinishini ochish',item['id'])])
+            if self.free:
+                edit=(self.web_button('Tahrirlash',item['id'],form=True) if self.cfg.webapp_url else
+                      InlineKeyboardButton(text='Tahrirlash',callback_data=f'q:edit:{item["id"]}'))
+                rows.extend([[InlineKeyboardButton(text='Tasdiqlash va havola olish',callback_data=f'q:confirm:{item["id"]}')],
+                             [InlineKeyboardButton(text='Boshqa dizayn',callback_data=f'q:design:{item["id"]}'),edit]])
+                return await self.send(uid,'<b>3/4 · Tekshiring</b>\nHammasi to‘g‘ri bo‘lsa, tasdiqlang.',reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
             rows.extend([[InlineKeyboardButton(text='🎨 Dizaynni tanlash',callback_data=f'q:design:{item["id"]}')],
                          [InlineKeyboardButton(text='Tasdiqlash',callback_data=f'q:confirm:{item["id"]}'),
                           InlineKeyboardButton(text='Tahrirlash',callback_data=f'q:edit:{item["id"]}')]])
@@ -571,27 +612,29 @@ class App:
         rows.append([('Orqaga',f'q:cback:{mid}'),('Bekor qilish',f'q:ccancel:{mid}')])
         await self.send(uid,'<b>Marosim turini tanlang:</b>' if stage=='c_kind' else esc(labels[stage]),reply_markup=kb(*rows))
 
-    async def cancel_draft(self,uid):
+    async def cancel_draft(self,uid,quiet=False):
         async with self.photo_lock:
             drafts=await self.db.all("SELECT file_id FROM q_invites WHERE sender=? AND status='draft' AND media_kind='photo'",(uid,))
             await self.db.run('DELETE FROM q_flows WHERE uid=?',(uid,))
             await self.db.run("DELETE FROM q_invites WHERE sender=? AND status='draft'",(uid,))
             if self.photo_cache:
                 for draft in drafts: self.photo_cache.remove(draft['file_id'])
+        if quiet: return
         if uid==await self.admin(): return await self.home(uid)
-        return await self.send(uid,'Qoralama bekor qilindi.',reply_markup=kb([('Yangi taklif','q:new')]))
+        return await self.send(uid,'Qoralama bekor qilindi.',reply_markup=kb([('Yangi taklif','q:choose' if self.free else 'q:new')]))
 
     async def show_link(self, uid, item):
         link = f'https://t.me/{self.username}?start=i_{item["token"]}'
         if item['type'] == 'wedding':
-            instruction = 'Havolani barcha mehmonlarga yuboring.'
+            instruction = ('Havolani barcha mehmonlarga yuboring. Javoblar “Mening takliflarim” bo‘limida.' if self.free else
+                           'Havolani barcha mehmonlarga yuboring.')
         elif item['share_mode'] == 'open':
             instruction = 'Havolani mehmonlarga yuboring. Javoblarni /guests orqali ko‘ring.'
         else:
             instruction = 'Havolani bitta oluvchiga yuboring.'
-        new_action = 'q:home' if uid == await self.admin() else 'q:new'
+        new_action = 'q:choose' if self.free else 'q:home' if uid == await self.admin() else 'q:new'
         buttons = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text='Ulashish', url='https://t.me/share/url?' + urlencode({'url': link})),
+            [InlineKeyboardButton(text='Ulashish', url='https://t.me/share/url?' + urlencode({'url': link} | ({'text': f'{item["title"]} — to‘y taklifnomasi'} if self.free and item['type']=='wedding' else {}))),
              InlineKeyboardButton(text='Nusxalash', copy_text=CopyTextButton(text=link))],
             [InlineKeyboardButton(text='Yangi taklif', callback_data=new_action)],
         ])
@@ -600,7 +643,7 @@ class App:
 
     async def guests(self, uid, mid=None, page=0):
         if mid is None:
-            items=await self.db.all("SELECT id,title FROM q_invites WHERE sender=? AND type='ceremony' AND status!='draft' ORDER BY id DESC",(uid,))
+            items=await self.db.all("SELECT id,title FROM q_invites WHERE sender=? AND type IN ('ceremony','wedding') AND status!='draft' ORDER BY id DESC",(uid,))
             if not items: return await self.send(uid,'Marosim takliflari topilmadi.')
             if len(items)==1: return await self.guests(uid,items[0]['id'])
             # Limit each selection page so Telegram message and keyboard limits are respected.
@@ -611,15 +654,17 @@ class App:
             if (page+1)*15<len(items): nav.append(('➡️',f'q:glist:{page+1}'))
             if nav: rows.append(nav)
             return await self.send(uid,'Taklifni tanlang:',reply_markup=kb(*rows))
-        item=await self.db.one("SELECT * FROM q_invites WHERE id=? AND sender=? AND type='ceremony' AND status!='draft'",(mid,uid))
+        item=await self.db.one("SELECT * FROM q_invites WHERE id=? AND sender=? AND type IN ('ceremony','wedding') AND status!='draft'",(mid,uid))
         if not item: return await self.send(uid,'Taklif topilmadi.')
+        # Short names keep ten escaped rows inside Telegram's 4096-character limit.
+        size=10 if item['type']=='wedding' else 2
         stats=await self.db.one('SELECT COALESCE(SUM(attending),0) yes,COALESCE(SUM(CASE WHEN attending=1 THEN guests ELSE 0 END),0) total,COALESCE(SUM(CASE WHEN attending=0 THEN 1 ELSE 0 END),0) no FROM q_rsvps WHERE invite_id=?',(mid,))
-        responses=await self.db.all('SELECT receiver_name,attending,guests FROM q_rsvps WHERE invite_id=? ORDER BY responded_at,rowid LIMIT 2 OFFSET ?',(mid,max(0,page)*2))
-        lines=[f"{esc(x['receiver_name'])}: {'Kelaman' if x['attending'] else 'Kela olmayman'} — {x['guests']} kishi" for x in responses]
+        responses=await self.db.all('SELECT receiver_name,attending,guests FROM q_rsvps WHERE invite_id=? ORDER BY responded_at,rowid LIMIT ? OFFSET ?',(mid,size,max(0,page)*size))
+        lines=[f"{esc(x['receiver_name'][:60] if size>2 else x['receiver_name'])}: {'Kelaman' if x['attending'] else 'Kela olmayman'} — {x['guests']} kishi" for x in responses]
         text=f"<b>{esc(item['title'])}</b>\nKelaman: {stats['yes']} (jami {stats['total']} kishi)\nKela olmayman: {stats['no']}\n\n"+'\n'.join(lines)
         nav=[]
         if page>0: nav.append(('⬅️',f'q:guests:{mid}:{page-1}'))
-        if (page+1)*2 < stats['yes']+stats['no']: nav.append(('➡️',f'q:guests:{mid}:{page+1}'))
+        if (page+1)*size < stats['yes']+stats['no']: nav.append(('➡️',f'q:guests:{mid}:{page+1}'))
         return await self.send(uid,text,reply_markup=kb(nav) if nav else None)
 
     async def meeting_value(self, uid, item, stage, text=None):
@@ -660,11 +705,13 @@ class App:
         elif not self.cfg.webapp_url:
             await self.send(uid,'Sahifa hozir ishlamayapti. Keyinroq havolani qayta oching.')
         else:
-            await self.send(uid,'Siz uchun taklif bor.',reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
-                self.web_button('Taklifni ochish',mid)]]))
+            rows=[[self.web_button('Taklifni ochish',mid)]]
+            if self.free: rows.append([InlineKeyboardButton(text='Men ham taklifnoma yarataman',callback_data='q:mine')])
+            await self.send(uid,'Siz uchun taklif bor.',reply_markup=InlineKeyboardMarkup(inline_keyboard=rows))
 
     async def message(self, m):
         uid = m.from_user.id
+        known = not self.free or await self.db.one('SELECT 1 FROM q_profiles WHERE uid=?',(uid,))
         await self.db.profile(m.from_user)
         user = await self.db.one('SELECT * FROM users WHERE tg_id=?',(uid,))
         if user['is_blocked']: return
@@ -674,6 +721,13 @@ class App:
             parts=text.split(maxsplit=1)
             if len(parts)>1 and parts[1].startswith('i_'):
                 return await self.open_invite(uid,parts[1][2:])
+            if self.free and len(parts)>1:
+                # g_<id>: guest page button; s_<name>: advert or partner link.
+                if parts[1].startswith('g_'):
+                    await self.db.add_source(uid,'mehmon')
+                    if await self.admin(): return await self.type_menu(uid)
+                elif not known and re.fullmatch(r's_[A-Za-z0-9_-]{1,32}',parts[1]):
+                    await self.db.add_source(uid,parts[1][2:])
             if await self.db.one('SELECT uid FROM q_suggestion_drafts WHERE uid=?',(uid,)):
                 return await self.send(uid,'Taklifingizni matn ko‘rinishida yuboring. Bekor qilish: /cancel')
             # A spent sender permission must not prevent recovery of a created link.
@@ -687,9 +741,12 @@ class App:
         if cmd=='/guests': return await self.guests(uid)
         if m.contact: return await self.contact(m)
         if cmd=='/admin' and uid==await self.admin(): return await self.home(uid)
-        if cmd=='/taklif':
+        if cmd in ('/taklif','/fikr'):
             profile=await self.db.one('SELECT phone_hash FROM q_profiles WHERE uid=?',(uid,))
-            if not profile or not profile['phone_hash']:
+            if self.free:
+                waiting=await self.db.one("SELECT count(*) AS n FROM q_suggestions WHERE uid=? AND status='pending'",(uid,))
+                if waiting['n']>=3: return await self.send(uid,'Avvalgi fikrlaringiz ko‘rib chiqilmoqda.')
+            elif not profile or not profile['phone_hash']:
                 return await self.send(uid,'Avval /start orqali ro‘yxatdan o‘ting va telefon raqamingizni tasdiqlang.')
             await self.db.run('INSERT OR IGNORE INTO q_suggestion_drafts VALUES(?)',(uid,))
             return await self.send(uid,'Taklifingizni matn ko‘rinishida yuboring. Bekor qilish: /cancel')
@@ -732,6 +789,7 @@ class App:
             await self.db.run('UPDATE q_invites SET details=? WHERE id=?',(json.dumps(details,ensure_ascii=False),item['id']))
             await self.db.stage(uid,next_stage,item['id'])
             return await self.prompt(uid)
+        if flow['stage'] in ('wedding_design','wedding_form'): return await self.prompt(uid)
         if flow['stage'].startswith(('wedding_', 'wededit_')):
             field=flow['stage'].split('_',1)[1]
             try:
@@ -789,6 +847,13 @@ class App:
             return await self.prompt(uid)
         return await self.prompt(uid)
 
+    async def type_menu(self, uid):
+        if await self.db.flow(uid): return await self.prompt(uid)
+        rows=[[('💍 To‘y taklifnomasi','q:wedding')],[('🎉 Do‘stona yoki sevgi taklifi','q:fun')]]
+        if getattr(self.cfg,'enable_ceremony',False): rows.append([('🎂 Boshqa marosimlar','q:check')])
+        rows.append([('Orqaga','q:home')])
+        return await self.send(uid,'<b>Nimaga taklif qilasiz?</b>',reply_markup=kb(*rows))
+
     async def fun_menu(self, uid):
         back = 'q:home' if await self.db.flow(uid) else 'q:choose'
         return await self.send(uid, '<b>Ko‘ngilochar — yo‘nalishni tanlang:</b>\nDo‘st bilan yaxshi vaqt yoki sevgan insoningiz bilan uchrashuv.',
@@ -811,6 +876,9 @@ class App:
         if action=='reportusers' and len(parts)==3 and parts[2].isascii() and parts[2].isdigit() and len(parts[2])<=8:
             return await self.report_users(uid,int(parts[2]))
         if action=='admin': return await self.admin_menu(uid)
+        if action=='mine' and self.free:
+            await self.db.add_source(uid,'mehmon')
+            return await self.type_menu(uid)
         if action=='continue':
             flow=await self.db.flow(uid)
             return await self.prompt(uid) if flow and await self.is_sender(uid) else await self.home(uid)
@@ -821,6 +889,7 @@ class App:
                 return await self.prompt(uid)
             if action=='fun':
                 return await self.fun_menu(uid)
+            if action=='choose' and self.free: return await self.type_menu(uid)
             if action=='choose':
                 rows=[[('💐 To‘y va marosimlar','q:ceremony')],[('🎉 Ko‘ngilochar','q:fun')]]
                 if getattr(self.cfg,'enable_ceremony',False): rows.append([('📋 Marosim va javoblar','q:check')])
@@ -842,11 +911,18 @@ class App:
             item=await self.db.one('SELECT * FROM q_invites WHERE id=? AND sender=? AND status!=\'draft\'',(int(parts[2]),uid))
             if not item: return await self.home(uid)
             rows=[[('Havolani qayta yuborish','q:resend:'+str(item['id']))],[('Orqaga','q:invites')]]
+            extra=[]
             count=''
             if item['type']=='wedding':
                 stats=await self.db.one('SELECT COUNT(*) AS count FROM q_wedding_guests WHERE invite_id=? AND viewed_at IS NOT NULL',(item['id'],))
                 count=f'\nKo‘rganlar: <b>{stats["count"]} kishi</b>'
-            return await self.send(uid,f'<b>{esc(item["title"])}</b>{count}',reply_markup=kb(*rows))
+                answers=await self.db.one('SELECT COALESCE(SUM(CASE WHEN attending=1 THEN guests ELSE 0 END),0) yes,COALESCE(SUM(attending=0),0) no FROM q_rsvps WHERE invite_id=?',(item['id'],))
+                count+=f'\nKeladi: <b>{answers["yes"]} kishi</b>\nKela olmaydi: <b>{answers["no"]}</b>'
+                rows.insert(0,[('Mehmonlar ro‘yxati',f'q:guests:{item["id"]}:0')])
+                if self.free and self.cfg.webapp_url and item['status']=='ready' and item['expires_at']>time.time():
+                    extra=[[self.web_button('Ma’lumotni tahrirlash',item['id'],form=True)]]
+            markup=InlineKeyboardMarkup(inline_keyboard=extra+kb(*rows).inline_keyboard)
+            return await self.send(uid,f'<b>{esc(item["title"])}</b>{count}',reply_markup=markup)
         if action=='resend' and len(parts)==3 and parts[2].isdigit():
             item=await self.db.one('SELECT * FROM q_invites WHERE id=? AND sender=? AND status!=\'draft\'',(int(parts[2]),uid))
             if not item: return await self.home(uid)
@@ -862,6 +938,16 @@ class App:
                     if flow['stage']=='preview':
                         await self.db.stage(uid,'meeting_slots',current['id'])
                         return await self.prompt(uid)
+                if current and current['type']=='wedding' and flow['stage'].startswith('wededit_'):
+                    await self.db.stage(uid,'preview',flow['invite_id'])
+                    return await self.prompt(uid)
+                if current and current['type']=='wedding' and self.free and flow['stage'] in ('wedding_design','wedding_form','wedding_groom'):
+                    if flow['stage']=='wedding_design':
+                        await self.cancel_draft(uid,quiet=True)
+                        return await self.type_menu(uid)
+                    earlier='wedding_form' if flow['stage']=='wedding_groom' and self.cfg.webapp_url else 'wedding_design'
+                    await self.db.stage(uid,earlier,flow['invite_id'])
+                    return await self.prompt(uid)
                 if current and current['type']=='wedding':
                     stages=['wedding_'+field for field in FIELDS]+['preview']
                     index=stages.index(flow['stage']) if flow['stage'] in stages else 0
@@ -1009,6 +1095,12 @@ class App:
                 await self.db.stage(uid,'meeting_recipient',mid)
                 return await self.prompt(uid)
             return await self.preview(uid,await self.db.invite(mid))
+        if action=='wpick' and len(parts)==4 and parts[2].isdigit():
+            mid=int(parts[2]); item=await self.db.invite(mid); flow=await self.db.flow(uid)
+            if not item or item['sender']!=uid or item['status']!='draft' or not flow or flow['invite_id']!=mid or flow['stage']!='wedding_design' or not valid_design(parts[3],'wedding') or item['type']!='wedding': return
+            await self.db.run('UPDATE q_invites SET design=? WHERE id=?',(parts[3],mid))
+            await self.db.stage(uid,'preview' if validated_details(item['details']) else 'wedding_form' if self.cfg.webapp_url else 'wedding_groom',mid)
+            return await self.prompt(uid)
         if action=='wedit' and len(parts)==4 and parts[2].isdigit() and parts[3] in FIELDS:
             mid=int(parts[2])
             item=await self.db.invite(mid)
@@ -1024,6 +1116,12 @@ class App:
             return await self.deliver_link(q,item)
         flow=await self.db.flow(uid)
         if not flow or flow['invite_id']!=mid or item['status']!='draft': return
+        if action=='wchat' and flow['stage']=='wedding_form':
+            await self.db.stage(uid,'wedding_groom',mid)
+            return await self.prompt(uid)
+        if action=='design' and flow['stage']=='preview' and item['type']=='wedding' and self.free:
+            await self.db.stage(uid,'wedding_design',mid)
+            return await self.prompt(uid)
         if action=='meeting' and flow['stage']=='preview' and item['design']=='meeting':
             await self.db.stage(uid,'meeting_recipient',mid)
             return await self.prompt(uid)
@@ -1069,6 +1167,10 @@ class App:
                 return await self.prompt(uid)
             if not self.cfg.webapp_url:
                 return await self.send(uid,'HTTPS sahifa ishlamayapti. Botni run.py orqali ishga tushiring, keyin tasdiqlang.')
+            if self.free and uid!=await self.admin():
+                made=await self.db.one('SELECT count(*) AS n FROM q_invites WHERE sender=? AND published_at>?',(uid,time.time()-86400))
+                if made['n']>=self.cfg.free_daily_limit:
+                    return await self.send(uid,f'24 soatda {self.cfg.free_daily_limit} tagacha taklifnoma yaratish mumkin. Qoralama saqlandi, ertaga davom eting.')
             item=await self.db.publish(mid,uid,self.cfg.ttl)
             if item: return await self.deliver_link(q,item)
             return await self.send(uid,'Taklif ma’lumotlari noto‘g‘ri yoki sana o‘tgan. Orqaga qaytib tekshiring.')
@@ -1115,7 +1217,7 @@ async def main():
         reminders = asyncio.create_task(app.meeting_notifications())
         try:
             await bot.set_chat_menu_button(menu_button=MenuButtonCommands())
-            await bot.set_my_commands([BotCommand(command='start',description='Boshlash yoki davom etish'),BotCommand(command='check',description='Taklif turini tanlash'),BotCommand(command='taklif',description='Taklif yuborish'),BotCommand(command='guests',description='Mehmonlar ro‘yxati')])
+            await bot.set_my_commands([BotCommand(command='start',description='Boshlash yoki davom etish'),BotCommand(command='check',description='Taklif turini tanlash'),BotCommand(command='fikr',description='Fikr yoki g‘oya yuborish'),BotCommand(command='guests',description='Mehmonlar ro‘yxati')])
             await bot.delete_webhook(drop_pending_updates=False)
             app.ready=True
             logging.warning('Minimal taklif boti ishga tushdi: @%s',me.username)

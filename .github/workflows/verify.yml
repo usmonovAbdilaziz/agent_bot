@@ -28,6 +28,7 @@ jobs:
       - run: npm run build
       - run: npm run test:ui
       - run: node tests/ui_wedding.cjs
+      - run: node tests/ui_wedding_form.cjs
       - run: node tests/ui_meeting.cjs
       - run: node tests/ui_meeting.cjs --friendship
       - run: node tests/ui_meeting_audio.cjs
